@@ -1,0 +1,352 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>영어 듣기 훈련</title>
+<style>
+body{font-family:'Malgun Gothic',sans-serif;max-width:780px;margin:0 auto;padding:16px;background:#f6f7fb;color:#222}
+h1{font-size:20px;margin:4px 0 12px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff;padding:10px 12px;border-radius:10px;position:sticky;top:0;z-index:5;box-shadow:0 1px 4px #0002}
+select,button,input[type=text]{font-size:16px;padding:8px 12px;border-radius:8px;border:1px solid #bbb;background:#fff}
+button{cursor:pointer} button.on,button.tab.sel{background:#3b6fd4;color:#fff;border-color:#3b6fd4}
+button.rec{background:#d43b3b;color:#fff;border-color:#d43b3b}
+label{font-size:15px}
+#info{margin:10px 2px;font-size:14px;color:#555}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#fff;margin-top:10px;padding:12px;border-radius:10px}
+.row.active{outline:2px solid #3b6fd4}.row.lock{opacity:.45;pointer-events:none}.row.done{background:#eef9ef}
+.n{width:28px;font-weight:bold;color:#3b6fd4}
+.t{flex:1 1 100%;font-size:18px;line-height:1.5;order:5}
+.t.hide{filter:blur(7px);user-select:none}
+.in{flex:1 1 220px}
+.msg{flex:1 1 100%;order:6;font-size:15px;line-height:1.6}
+.hint{font-family:Consolas,monospace;font-size:18px;letter-spacing:1px;color:#b35a00}
+.ok{color:#1a8f3c;font-weight:bold}.bad{color:#d43b3b}
+.w-ok{color:#1a8f3c;font-weight:bold}.w-bad{color:#d43b3b;text-decoration:underline}
+.score{font-size:20px;font-weight:bold}
+button.opt{display:block;width:100%;text-align:left;margin:4px 0}
+button.opt.good{background:#d9f2df;border-color:#1a8f3c;color:#111}
+button.opt.wrong{background:#fde2e2;color:#999}
+.col{flex-direction:column;align-items:stretch}
+.big{font-size:26px;font-weight:bold}
+</style></head><body>
+<h1>🎧 영어 듣기 훈련</h1>
+<div class="bar">
+ <select id="sel"></select>
+ <button class="tab" data-m="listen">내용 맞추기</button>
+ <button class="tab" data-m="dict">받아쓰기</button>
+ <button class="tab" data-m="shadow">섀도잉</button>
+ <button class="tab" data-m="recall">마무리 말하기</button>
+ <label><input type="checkbox" id="loop"> 🔁 반복</label>
+</div>
+<div id="info"></div><div id="list"></div><audio id="au"></audio>
+<script src="data.js"></script>
+<script>
+const HINT_AFTER = 5;     // 받아쓰기: 이 횟수부터 힌트(첫 글자), 이후 틀릴 때마다 한 글자씩 더
+const MEANING_AFTER = 8;  // 받아쓰기: 이 횟수부터 한글 뜻(문장 해석)도 보여줌
+const REVEAL_AFTER = 10;  // 받아쓰기: 이 횟수부터 '정답 보기' 버튼
+const PASS_SCORE = 80;    // 섀도잉: 이 점수 이상이면 통과
+const SHADOW_REVEAL_AFTER = 5; // 섀도잉: 이 횟수 이상 못 하면 '대본 보기' 버튼 (끄려면 999)
+const RECALL_PASS = 70;          // 마무리(한글→영어 말하기): 통과 점수
+const RECALL_HINT_AFTER = 3;     // 이 횟수 이상 틀리면 첫 글자 힌트
+const RECALL_LISTEN_AFTER = 5;   // 이 횟수 이상 틀리면 '정답 듣기' 버튼
+const RECALL_REVEAL_AFTER = 7;   // 이 횟수 이상 틀리면 '정답 보기' 버튼
+
+//<LOGIC
+const ONES={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19};
+const TENS={twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+const ORD={first:1,second:2,third:3,fourth:4,fifth:5,sixth:6,seventh:7,eighth:8,ninth:9,tenth:10,eleventh:11,twelfth:12,thirteenth:13,fourteenth:14,fifteenth:15,sixteenth:16,seventeenth:17,eighteenth:18,nineteenth:19,twentieth:20,thirtieth:30};
+const VAL=Object.assign({},ONES,TENS,ORD);
+const isNum=w=>w in VAL||w==='hundred';
+function parseRun(run){
+  if(run.length>1&&run.includes('zero')&&!run.includes('hundred')) return [run.map(w=>VAL[w]).join('')];
+  const out=[];let cur=null;
+  for(const w of run){
+    if(w==='hundred'){cur=(cur===null?1:cur)*100;continue}
+    const v=VAL[w];
+    if(cur===null){cur=v;continue}
+    if(cur>=100&&cur%100===0&&v<100){cur+=v;continue}
+    if(cur>=120&&cur%100>=20&&cur%10===0&&v<10&&v>0){cur+=v;continue}
+    if(cur>=20&&cur<100&&cur%10===0&&v<10&&v>0){cur+=v;continue}
+    out.push(cur);cur=v;
+  }
+  if(cur!==null)out.push(cur);
+  return out.map(String);
+}
+function expand(s){
+  return s.replace(/\bcan't\b/g,'can not').replace(/\bwon't\b/g,'will not').replace(/\blet's\b/g,'let us')
+    .replace(/n't\b/g,' not').replace(/'m\b/g,' am').replace(/'re\b/g,' are').replace(/'ll\b/g,' will')
+    .replace(/'ve\b/g,' have').replace(/'d\b/g,' would').replace(/\b(it|that|there|he|she|what|here)'s\b/g,'$1 is');
+}
+function norm(s,speech){
+  s=s.toLowerCase().replace(/[’‘`]/g,"'").replace(/\ba hundred\b/g,'hundred').replace(/(\d)(st|nd|rd|th)\b/g,'$1');
+  s=s.replace(/[^a-z0-9' ]+/g,' ').replace(/\s+/g,' ').trim();
+  if(speech)s=expand(s);
+  const t=s.split(' ').map(w=>w.replace(/^'+|'+$/g,'')).filter(Boolean),out=[];
+  for(let i=0;i<t.length;){
+    if(isNum(t[i])){let j=i;while(j<t.length&&isNum(t[j]))j++;out.push(...parseRun(t.slice(i,j)));i=j}
+    else{out.push(t[i]);i++}
+  }
+  return out;
+}
+function align(a,b){ // a=정답 토큰, b=학생 토큰 → 정답 토큰별 일치 여부
+  const n=a.length,m=b.length,d=Array.from({length:n+1},()=>Array(m+1).fill(0));
+  for(let i=1;i<=n;i++)for(let j=1;j<=m;j++)d[i][j]=a[i-1]===b[j-1]?d[i-1][j-1]+1:Math.max(d[i-1][j],d[i][j-1]);
+  const flags=Array(n).fill(false);let i=n,j=m;
+  while(i>0&&j>0){if(a[i-1]===b[j-1]){flags[i-1]=true;i--;j--}else if(d[i-1][j]>=d[i][j-1])i--;else j--}
+  return {flags,match:d[n][m]};
+}
+function speechScore(target,said){
+  const a=norm(target,true),b=norm(said,true);
+  if(!b.length)return {score:0,flags:a.map(()=>false),tokens:a};
+  const r=align(a,b);
+  return {score:Math.round(100*r.match/Math.max(a.length,b.length)),flags:r.flags,tokens:a};
+}
+function hintFor(target,typed,n){
+  n=n||1;
+  const tk=norm(target),flags=align(tk,norm(typed)).flags;
+  const orig=target.trim().split(/\s+/).map(w=>w.replace(/[^A-Za-z0-9']/g,''));
+  const words=orig.length===tk.length?orig:tk;
+  return words.map((w,i)=>flags[i]?w:w.slice(0,n)+'_'.repeat(Math.max(0,w.length-n))).join(' ');
+}
+//LOGIC>
+
+const au=document.getElementById('au'),list=document.getElementById('list'),sel=document.getElementById('sel');
+const info=document.getElementById('info'),loop=document.getElementById('loop');
+let mode='listen',curBtn=null,rec=null;
+DATA.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=p.id+(p.title?' · '+p.title:'');sel.appendChild(o)});
+
+function clearPlay(){document.querySelectorAll('.on').forEach(b=>b.classList.remove('on'));document.querySelectorAll('.active').forEach(r=>r.classList.remove('active'));curBtn=null}
+function stopAudio(){afterEnd=null;au.pause();clearPlay()}
+function play(src,btn,row){
+  afterEnd=null;
+  if(curBtn===btn&&!au.paused){stopAudio();return}
+  clearPlay();au.src=encodeURI(src);au.loop=loop.checked;au.play();
+  curBtn=btn;btn.classList.add('on');if(row)row.classList.add('active');
+}
+let afterEnd=null;
+au.onended=()=>{if(!au.loop)clearPlay();const f=afterEnd;afterEnd=null;if(f)f()};
+function replayOnce(src,cb){clearPlay();afterEnd=cb||null;au.src=encodeURI(src);au.loop=false;au.play()}
+loop.onchange=()=>{au.loop=loop.checked};
+function mk(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+function playBtns(row,p,i){
+  const nn=String(i+1).padStart(2,'0');
+  [['▶ 느리게','slow'],['▶ 보통','normal']].forEach(([l,k])=>{
+    const b=mk('button','',l);b.onclick=()=>play(p.id+'/s'+nn+'_'+k+'.mp3',b,row);row.appendChild(b)});
+}
+
+/* ---------- 듣기 ---------- */
+function renderPlain(p){
+  info.textContent='전체 듣기와 문장별 듣기. 👁 를 누르면 그 문장의 대본이 보여요.';
+  const top=mk('div','row');const fb=mk('button','','▶ 전체 듣기');fb.onclick=()=>play(p.id+'/full.mp3',fb,top);
+  const hl=mk('label','');const hc=mk('input');hc.type='checkbox';hc.checked=true;hl.append(hc,' 대본 가리기');
+  top.append(fb,hl);list.appendChild(top);
+  const ts=[];
+  hc.onchange=()=>ts.forEach(t=>t.classList.toggle('hide',hc.checked));
+  p.sentences.forEach((s,i)=>{
+    const row=mk('div','row');row.appendChild(mk('span','n',i+1));playBtns(row,p,i);
+    const eye=mk('button','','👁');const t=mk('div','t hide',s);ts.push(t);
+    eye.onclick=()=>t.classList.toggle('hide');row.append(eye,t);list.appendChild(row);
+  });
+}
+
+
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+
+/* ---------- 내용 맞추기 (듣고 문제 풀기 + 단어 공부) ---------- */
+function renderListen(p){
+  if(!(p.questions&&p.questions.length)){renderPlain(p);renderVocab(p);return}
+  info.textContent='전체 내용을 듣고(몇 번이든 괜찮아요, 🔁 반복도 가능) 문제를 풀어 보세요. 틀리면 다시 고를 수 있어요.';
+  const top=mk('div','row');const fb=mk('button','','▶ 전체 듣기');fb.onclick=()=>play(p.id+'/full.mp3',fb,top);
+  top.append(fb);list.appendChild(top);
+  const sc=mk('div','row col');sc.style.display='none';
+  let solved=0;
+  p.questions.forEach((q,qi)=>{
+    const card=mk('div','row col');card.appendChild(mk('div','',(qi+1)+'. '+q.q));
+    const msg=mk('div','');
+    shuffle(q.options.map((_,i)=>i)).forEach(oi=>{
+      const b=mk('button','opt',q.options[oi]);
+      b.onclick=()=>{
+        if(oi===q.answer){
+          b.classList.add('good');card.querySelectorAll('.opt').forEach(x=>x.disabled=true);
+          msg.innerHTML='<span class="ok">✔ 정답!</span> '+esc(q.explain||'');
+          if(++solved===p.questions.length){
+            sc.style.display='';sc.innerHTML='<b>🎉 문제를 모두 맞혔어요! 대본을 확인해 보세요.</b>'+p.sentences.map((s,i)=>'<div>'+(i+1)+'. '+esc(s)+'</div>').join('');
+          }
+        }else{b.classList.add('wrong');b.disabled=true;msg.innerHTML='<span class="bad">✘ 다시 듣고 골라 보세요.</span>'}
+      };
+      card.appendChild(b);
+    });
+    card.appendChild(msg);list.appendChild(card);
+  });
+  list.appendChild(sc);
+  renderVocab(p);
+}
+
+/* ---------- 핵심 단어 공부 (알 때까지 반복) ---------- */
+function renderVocab(p){
+  const ws=p.words||[];if(!ws.length)return;
+  const box=mk('div','row col');box.appendChild(mk('b','','📚 핵심 단어 공부 — 뜻을 떠올려 보고 확인해요. 몰라요를 누른 단어는 알 때까지 다시 나와요.'));
+  const body=mk('div','');box.appendChild(body);list.appendChild(box);
+  let queue=ws.map((_,i)=>i);const unknown=new Set();
+  function show(auto){
+    body.innerHTML='';
+    if(!queue.length){
+      body.innerHTML='<p class="big">🎉 단어 공부 끝!</p>'+(unknown.size?'<p>처음에 몰랐던 단어: <b>'+[...unknown].map(i=>esc(ws[i].w)).join(', ')+'</b></p>':'<p>모두 알고 있었어요!</p>');
+      const again=mk('button','','처음부터 다시');again.onclick=()=>{queue=ws.map((_,i)=>i);unknown.clear();show()};body.appendChild(again);return;
+    }
+    const i=queue[0],w=ws[i];
+    body.appendChild(mk('p','','남은 단어 '+queue.length+'개'));
+    body.appendChild(mk('div','big',w.w));
+    const snd=mk('button','','🔊 듣기');snd.onclick=()=>play(p.id+'/w'+String(i+1).padStart(2,'0')+'.mp3',snd,null);
+    const rev=mk('button','','뜻 보기'),mean=mk('div','msg');mean.style.display='none';
+    const yes=mk('button','','알아요 ✔'),no=mk('button','','몰라요 ✘');yes.style.display=no.style.display='none';
+    rev.onclick=()=>{mean.textContent=w.ko;mean.style.display='';mean.classList.add('big');rev.style.display='none';yes.style.display=no.style.display=''};
+    yes.onclick=()=>{queue.shift();show(true)};
+    no.onclick=()=>{unknown.add(i);queue.push(queue.shift());show(true)};
+    const bar=mk('div','');bar.style.cssText='display:flex;gap:8px;margin-top:8px';bar.append(snd,rev,yes,no);
+    body.append(bar,mean);
+    if(auto)snd.click();
+  }
+  show();
+}
+
+/* ---------- 받아쓰기 ---------- */
+function renderDict(p){
+  info.textContent='문장을 듣고 영어로 입력하세요. 맞을 때까지 계속 도전! 틀리면 문장을 한 번 더 들려줘요. '+HINT_AFTER+'번 틀리면 힌트가 나오고, 더 틀리면 힌트가 점점 늘어나요. (엔터 = 확인)';
+  const rows=[];
+  p.sentences.forEach((s,i)=>{
+    const row=mk('div','row'+(i?' lock':''));row.appendChild(mk('span','n',i+1));playBtns(row,p,i);
+    const inp=mk('input','in');inp.type='text';inp.autocomplete='off';inp.autocapitalize='none';inp.spellcheck=false;inp.placeholder='여기에 입력';
+    const ok=mk('button','','확인'),msg=mk('div','msg');let tries=0;
+    function check(){
+      const typed=inp.value.trim();if(!typed)return;
+      if(norm(typed).join(' ')===norm(s).join(' ')){
+        row.classList.add('done');inp.disabled=ok.disabled=true;
+        msg.innerHTML='<span class="ok">✔ 정답!</span> '+s.replace(/</g,'&lt;')+(tries?'  <small>('+(tries+1)+'번째에 성공)</small>':'');
+        stopAudio();
+        const nx=rows[i+1];if(nx){nx.row.classList.remove('lock');nx.inp.focus();nx.row.querySelectorAll('button')[1].click()}
+        else msg.innerHTML+='<br>🎉 이 지문 받아쓰기를 모두 끝냈어요!';
+        return;
+      }
+      tries++;
+      let h='<span class="bad">✘ 아직 달라요. 문장을 한 번 더 들려줄게요. ('+tries+'번째 시도)</span>';
+      if(tries>=HINT_AFTER){const n=tries-HINT_AFTER+1;h+='<br>💡 힌트 '+n+'단계: <span class="hint">'+hintFor(s,typed,n)+'</span>'}
+      if(tries>=MEANING_AFTER&&p.ko&&p.ko[i])h+='<br>🇰🇷 문장 뜻: '+esc(p.ko[i]);
+      msg.innerHTML=h;
+      if(tries>=REVEAL_AFTER){
+        const rv=mk('button','rv','정답 보기');rv.onclick=()=>{msg.append(mk('div','hint',s))};msg.append(' ',rv);
+      }
+      replayOnce(p.id+'/s'+String(i+1).padStart(2,'0')+'_normal.mp3');
+      inp.focus();const L=inp.value.length;inp.setSelectionRange(L,L);   // 입력한 글자를 그대로 두고 이어서 타이핑
+    }
+    ok.onclick=check;inp.onkeydown=e=>{if(e.key==='Enter')check()};
+    row.append(inp,ok,msg);list.appendChild(row);rows.push({row,inp});
+  });
+}
+
+/* ---------- 섀도잉 ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function stopRec(){if(rec){try{rec.abort()}catch(e){}}}
+function renderShadow(p){
+  info.textContent='문장을 듣고 따라 말해 보세요. 대본은 보이지 않아요! '+PASS_SCORE+'점 이상이면 통과, 못 넘으면 문장을 다시 들려줘요. (크롬/엣지, 마이크 허용 필요)';
+  const sum=mk('div','row'),best=Array(p.sentences.length).fill(null),rows=[];let passed=0;
+  function upd(){const d=best.filter(x=>x!==null);sum.textContent='📊 통과 '+passed+'/'+best.length+'문장'+(d.length?' · 문장별 최고 점수 평균 '+Math.round(d.reduce((a,c)=>a+c,0)/d.length)+'점':'');}
+  upd();list.appendChild(sum);
+  p.sentences.forEach((s,i)=>{
+    const nn=String(i+1).padStart(2,'0'),src=k=>p.id+'/s'+nn+'_'+k+'.mp3';
+    const row=mk('div','row'+(i?' lock':''));row.appendChild(mk('span','n',i+1));
+    const b1=mk('button','','▶ 듣고 말하기'),b2=mk('button','','🐢 느리게 듣고 말하기'),mic=mk('button','','🎤 바로 말하기');
+    const t=mk('div','t',s);t.style.display='none';const msg=mk('div','msg');
+    let fails=0,revealBtn=null;
+    function listen(){
+      if(!SR){alert('이 브라우저는 음성 인식을 지원하지 않아요. 크롬(Chrome) 또는 엣지(Edge)를 사용하세요.');return}
+      stopRec();rec=new SR();rec.lang='en-US';rec.interimResults=false;rec.continuous=false;rec.maxAlternatives=3;
+      mic.classList.add('rec');mic.textContent='🎤 듣는 중… 말해 보세요!';
+      let got=false;
+      rec.onresult=e=>{
+        got=true;let bst=null,said='';
+        for(const a of e.results[0]){const r=speechScore(s,a.transcript);if(!bst||r.score>bst.score){bst=r;said=a.transcript}}
+        best[i]=Math.max(best[i]??0,bst.score);
+        if(bst.score>=PASS_SCORE){
+          t.style.display='';row.classList.add('done');[b1,b2,mic].forEach(x=>x.disabled=true);passed++;upd();
+          const words=bst.tokens.map((w,k)=>'<span class="'+(bst.flags[k]?'w-ok':'w-bad')+'">'+w+'</span>').join(' ');
+          msg.innerHTML='<span class="score">'+bst.score+'점</span> 🎉 통과!'+(fails?' <small>('+(fails+1)+'번째에 성공)</small>':' 한 번에 성공!')+'<br>'+words;
+          const nx=rows[i+1];
+          if(nx){nx.row.classList.remove('lock');setTimeout(()=>nx.b1.click(),700)}
+          else{msg.innerHTML+='<br>🏁 섀도잉 끝! 마지막 마무리로 넘어가요. ';const go=mk('button','','➡ 마무리: 한글 보고 영어로 말하기');go.onclick=()=>{mode='recall';render()};msg.appendChild(go)}
+        }else{
+          fails++;upd();
+          const enc=bst.score<50?'아직 많이 달라요. 천천히 잘 듣고 다시 해 봐요! 💪':'거의 다 왔어요! 한 번만 더 해 봐요! 🔥';
+          msg.innerHTML='<span class="score bad">'+bst.score+'점</span> (통과 '+PASS_SCORE+'점) '+enc+'<br><small>AI가 들은 말: '+esc(said||'(인식 안 됨)')+' · '+fails+'번째 시도</small>';
+          if(fails>=SHADOW_REVEAL_AFTER&&!revealBtn){revealBtn=mk('button','','👁 대본 보기');revealBtn.onclick=()=>{t.style.display=''};msg.append(' ',revealBtn)}
+          setTimeout(()=>replayOnce(src(fails>=3?'slow':'normal'),listen),900);   // 문장을 다시 들려주고 이어서 마이크 켬
+        }
+      };
+      rec.onerror=e=>{got=true;msg.textContent=e.error==='not-allowed'?'마이크 권한을 허용해 주세요.':e.error==='no-speech'?'소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.':'인식 오류: '+e.error};
+      rec.onend=()=>{mic.classList.remove('rec');mic.textContent='🎤 바로 말하기';if(!got)msg.textContent='소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.'};
+      rec.start();
+    }
+    b1.onclick=()=>{stopRec();replayOnce(src('normal'),listen)};
+    b2.onclick=()=>{stopRec();replayOnce(src('slow'),listen)};
+    mic.onclick=()=>{stopAudio();listen()};
+    row.append(b1,b2,mic,t,msg);list.appendChild(row);rows.push({row,b1});
+  });
+}
+
+/* ---------- 마무리: 한글 보고 영어로 말하기 ---------- */
+function renderRecall(p){
+  if(!(p.ko&&p.ko.length)){info.textContent='이 지문은 한글 뜻 데이터(extras.json의 ko)가 없어서 마무리 말하기를 할 수 없어요.';return}
+  info.textContent='한글 문장만 보고 영어로 말해 보세요. '+RECALL_PASS+'점 이상이면 통과! 막히면 힌트가 나와요. (🎤 를 누르고 말하기, 크롬/엣지)';
+  const sum=mk('div','row'),rows=[],best=Array(p.sentences.length).fill(null),tries=Array(p.sentences.length).fill(0);let passed=0;
+  function upd(){sum.textContent='📊 통과 '+passed+'/'+p.sentences.length+'문장';}
+  upd();list.appendChild(sum);
+  p.sentences.forEach((s,i)=>{
+    const row=mk('div','row col'+(i?' lock':''));
+    row.appendChild(mk('div','big',(i+1)+'. '+p.ko[i]));
+    const bar=mk('div','');bar.style.cssText='display:flex;flex-wrap:wrap;gap:8px';
+    const mic=mk('button','','🎤 영어로 말하기'),msg=mk('div','msg'),extra=mk('div','');
+    let fails=0,heardBtn=null,showBtn=null;
+    mic.onclick=()=>{
+      if(!SR){alert('이 브라우저는 음성 인식을 지원하지 않아요. 크롬(Chrome) 또는 엣지(Edge)를 사용하세요.');return}
+      stopAudio();stopRec();rec=new SR();rec.lang='en-US';rec.interimResults=false;rec.continuous=false;rec.maxAlternatives=3;
+      mic.classList.add('rec');mic.textContent='🎤 듣는 중… 말해 보세요!';let got=false;
+      rec.onresult=e=>{
+        got=true;let bst=null,said='';
+        for(const a of e.results[0]){const r=speechScore(s,a.transcript);if(!bst||r.score>bst.score){bst=r;said=a.transcript}}
+        best[i]=Math.max(best[i]??0,bst.score);
+        if(bst.score>=RECALL_PASS){
+          row.classList.add('done');mic.disabled=true;passed++;upd();extra.innerHTML='';
+          msg.innerHTML='<span class="score">'+bst.score+'점</span> 🎉 통과!'+(fails?' <small>('+(fails+1)+'번째에 성공)</small>':' 한 번에 성공!')+'<br><b>'+esc(s)+'</b>';
+          tries[i]=fails+1;
+          const nx=rows[i+1];
+          if(nx)nx.classList.remove('lock');
+          else{
+            const t=tries.reduce((a,c)=>a+c,0),avg=Math.round(best.reduce((a,c)=>a+c,0)/best.length);
+            const fin=mk('div','row col');fin.innerHTML='<p class="big">🎉 오늘 훈련 끝!</p><p>마무리 말하기: '+best.length+'문장 모두 통과 · 평균 최고점 '+avg+'점 · 총 '+t+'번 시도</p><p>수고했어요! 다음 지문으로 넘어가 보세요. 👏</p>';
+            list.appendChild(fin);
+          }
+        }else{
+          fails++;
+          const enc=bst.score<40?'아직 많이 달라요. 한글 뜻을 천천히 떠올리며 다시 해 봐요! 💪':'거의 다 왔어요! 한 번만 더! 🔥';
+          msg.innerHTML='<span class="score bad">'+bst.score+'점</span> (통과 '+RECALL_PASS+'점) '+enc+'<br><small>AI가 들은 말: '+esc(said||'(인식 안 됨)')+' · '+fails+'번째 시도</small>';
+          extra.innerHTML='';
+          if(fails>=RECALL_HINT_AFTER)extra.innerHTML='💡 힌트: <span class="hint">'+hintFor(s,said,1)+'</span>';
+          if(fails>=RECALL_LISTEN_AFTER&&!heardBtn){heardBtn=mk('button','','🔊 정답 듣기');heardBtn.onclick=()=>play(p.id+'/s'+String(i+1).padStart(2,'0')+'_normal.mp3',heardBtn,row);bar.appendChild(heardBtn)}
+          if(fails>=RECALL_REVEAL_AFTER&&!showBtn){showBtn=mk('button','','👁 정답 보기');showBtn.onclick=()=>{extra.innerHTML='정답: <b>'+esc(s)+'</b>'};bar.appendChild(showBtn)}
+        }
+      };
+      rec.onerror=e=>{got=true;msg.textContent=e.error==='not-allowed'?'마이크 권한을 허용해 주세요.':e.error==='no-speech'?'소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.':'인식 오류: '+e.error};
+      rec.onend=()=>{mic.classList.remove('rec');mic.textContent='🎤 영어로 말하기';if(!got)msg.textContent='소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.'};
+      rec.start();
+    };
+    bar.appendChild(mic);row.append(bar,msg,extra);list.appendChild(row);rows.push(row);
+  });
+}
+
+function render(){
+  stopAudio();if(rec){try{rec.abort()}catch(e){}}
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('sel',b.dataset.m===mode));
+  list.innerHTML='';const p=DATA[sel.value];
+  ({listen:renderListen,dict:renderDict,shadow:renderShadow,recall:renderRecall})[mode](p);
+}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{mode=b.dataset.m;render()});
+sel.onchange=render;render();
+</script></body></html>
