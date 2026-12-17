@@ -225,13 +225,15 @@ function renderDict(p){
     const names=[...new Set((s.split(/\s+/).slice(1).join(' ').match(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*/g)||[]))]
       .filter(w=>!/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December)$/.test(w));  // 요일·달은 제외(원장님 지시)
     if(names.length)row.append(mk('div','msg','📝 고유명사 철자: '+names.join(', ')));
-    // 빠진 고유명사 신고: 카톡에 붙여넣을 문구를 복사 (원장님 지시: 카톡으로 받기)
+    // 빠진 고유명사 신고 → 쏘이지 오류 신고함('듣기훈련')으로 (원장님 지시)
     const rp=mk('button','rp','🚩 빠진 고유명사 신고');rp.onclick=async()=>{
       const w=prompt((i+1)+'번 문장에서 철자를 미리 보여줘야 할 이름(사람·장소 등)을 적어 주세요. 철자를 모르면 들리는 대로 적어도 돼요.');
       if(!w||!w.trim())return;
-      const txt='[듣기훈련 고유명사 신고] '+p.id+(p.title?' '+p.title:'')+' / '+(i+1)+'번 문장 / 빠진 단어: '+w.trim();
-      try{await navigator.clipboard.writeText(txt);alert('복사됐어요! 학원 카톡에 붙여넣어 보내 주세요.\n\n'+txt)}
-      catch(e){prompt('아래 문구를 복사해서 학원 카톡에 보내 주세요.',txt)}
+      try{
+        const r=await fetch('https://bakkum-class.dndsu2810.workers.dev/api/listening/report',{method:'POST',headers:{'content-type':'application/json'},
+          body:JSON.stringify({passage:p.id+(p.title?' '+p.title:''),sentence:i+1,word:w.trim(),text:s})});
+        if(!r.ok)throw 0;alert('신고했어요. 고마워요! 선생님이 확인할게요.');
+      }catch(e){alert('신고를 보내지 못했어요. 선생님께 직접 말씀해 주세요.')}
     };
     function check(){
       const typed=inp.value.trim();if(!typed)return;
