@@ -379,7 +379,7 @@ const who=document.getElementById('who');
 const pendKey=()=>'lt_pend_'+me.name;
 function st(p,m){const r=(REC[p.id]=REC[p.id]||{});return r[m]=r[m]||{done:0,tries:[],best:[]}}
 function save(p,m){                                           // 문장 하나 끝낼 때마다 그 지문 한 줄만 보냄
-  if(!me)return;const r=REC[p.id]||(REC[p.id]={});r.mode=m;r.at=Date.now();
+  if(!me)return;const r=REC[p.id]||(REC[p.id]={});r.mode=m;r.at=Date.now();r.n=p.sentences.length;r.title=p.title||'';   // n·title: 선생님 기록 화면용
   const pend=JSON.parse(localStorage.getItem(pendKey())||'{}');pend[p.id]=r;localStorage.setItem(pendKey(),JSON.stringify(pend));
   sync();
 }
