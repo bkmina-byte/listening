@@ -36,10 +36,12 @@ button.rp{font-size:13px;padding:4px 8px;color:#888;border-color:#ddd}
  <button class="tab" data-m="shadow">섀도잉</button>
  <button class="tab" data-m="recall">마무리 말하기</button>
  <label><input type="checkbox" id="loop"> 🔁 반복</label>
+ <button id="testBtn" onclick="if(me)renderTest()">🎯 레벨 테스트</button>
  <span id="who" style="margin-left:auto;font-size:14px"></span>
 </div>
 <div id="info"></div><div id="list"></div><audio id="au"></audio>
 <script src="data.js"></script>
+<script src="test/placement.js"></script>
 <script>
 const HINT_AFTER = 5;     // 받아쓰기: 이 횟수부터 힌트(첫 글자), 이후 틀릴 때마다 한 글자씩 더
 const MEANING_AFTER = 8;  // 받아쓰기: 이 횟수부터 한글 뜻(문장 해석)도 보여줌
@@ -418,16 +420,53 @@ function showLogin(msg){
   go.onclick=login;pw.onkeydown=nm.onkeydown=e=>{if(e.key==='Enter')login()};
   box.append(nm,pw,go,m);list.appendChild(box);nm.focus();
 }
+/* ---------- 귀 레벨 테스트(원장님 지시 2026-12-17) ----------
+   M1부터 단계마다 2문장: 듣고 알맞은 해석 고르기(다시 고르기 없음). 2개 다 맞히면 다음 단계,
+   1개면 그 단계, 0개면 바로 아래 단계를 시작 단계로 추천. 문항은 test/placement.js(make_placement.js). */
+function renderTest(){
+  stopAudio();document.querySelectorAll('.tab').forEach(b=>b.classList.remove('sel'));
+  list.innerHTML='';info.textContent='🎯 귀 레벨 테스트 — 문장을 듣고 알맞은 해석을 골라요. 쉬운 문장부터 점점 어려워져요. 한 번만 고를 수 있으니 잘 듣고 고르세요! (느리게 듣기·다시 듣기는 얼마든지 돼요)';
+  const L=PLACEMENT,got=[];let li=0,qi=0,right=0;
+  const box=mk('div','row col');list.appendChild(box);
+  function finish(){
+    const lv=L.map(x=>x.level);let k=got.findIndex(c=>c<2);   // 처음으로 2개를 다 못 맞힌 단계
+    const level=k<0?lv[lv.length-1]:got[k]===1?lv[k]:lv[Math.max(0,k-1)];
+    const t=(REC._test={level,got:got.slice(),at:Date.now()});save({id:'_test',sentences:[],title:'레벨 테스트'},'test');
+    const first=DATA.findIndex(p=>p.id.startsWith(level+'-'));
+    box.innerHTML='<p class="big">🎉 테스트 끝!</p><p>추천 시작 단계: <b class="big">'+level+'</b></p><p>'+L.slice(0,got.length).map((x,i)=>x.level+' '+got[i]+'/2').join(' · ')+'</p>';
+    const go=mk('button','on','▶ '+level+' 지문으로 시작하기');go.onclick=()=>{if(first>=0)sel.value=first;mode='listen';render()};box.appendChild(go);
+  }
+  function show(){
+    const lvl=L[li],it=lvl.items[qi],n=L.slice(0,li).reduce((a,x)=>a+x.items.length,0)+qi+1,total=L.reduce((a,x)=>a+x.items.length,0);
+    box.innerHTML='';box.appendChild(mk('p','','문제 '+n+' / 최대 '+total+'  ·  단계 '+lvl.level));
+    const bar=mk('div','');bar.style.cssText='display:flex;gap:8px';
+    [['▶ 듣기','normal'],['🐢 느리게','slow']].forEach(([l,k])=>{const b=mk('button','',l);b.onclick=()=>play(it.audio+'_'+k+'.mp3',b,null);bar.appendChild(b)});
+    box.appendChild(bar);
+    shuffle([it.ko].concat(it.wrong)).forEach(opt=>{const b=mk('button','opt',opt);b.onclick=()=>{
+      box.querySelectorAll('.opt').forEach(x=>x.disabled=true);stopAudio();if(opt===it.ko)right++;
+      setTimeout(next,250)};box.appendChild(b)});
+    setTimeout(()=>bar.firstChild.click(),300);
+  }
+  function next(){
+    qi++;if(qi<L[li].items.length)return show();
+    got.push(right);const passed=right===L[li].items.length;right=0;qi=0;li++;
+    if(!passed||li>=L.length)return finish();
+    show();
+  }
+  show();
+}
+
 async function start(){
   document.querySelectorAll('.bar select,.bar .tab').forEach(e=>e.disabled=false);
   who.textContent='👤 '+me.name+' ';const lo=mk('button','rp','로그아웃');lo.onclick=()=>logout();who.appendChild(lo);
   list.innerHTML='';info.textContent='기록을 불러오는 중…';
   const ok=await sync();if(!me)return;
   // 마지막으로 한 지문·단계에서 이어서
-  const last=Object.entries(REC).sort((a,b)=>(b[1].at||0)-(a[1].at||0))[0];
+  const last=Object.entries(REC).filter(([k])=>k!=='_test').sort((a,b)=>(b[1].at||0)-(a[1].at||0))[0];
   const idx=last?DATA.findIndex(p=>p.id===last[0]):-1;
   if(idx>=0){sel.value=idx;mode=last[1].mode||'listen'}
-  render();
+  if(!REC._test&&!last&&typeof PLACEMENT!=='undefined')renderTest();   // 처음 온 학생은 레벨 테스트부터
+  else render();
   if(!ok)info.textContent='⚠ 기록 서버에 연결하지 못했어요. 학습은 계속할 수 있고, 기록은 이 컴에 두었다가 나중에 보내요. '+info.textContent;
 }
 
