@@ -17,7 +17,7 @@ label{font-size:15px}
 .in{flex:1 1 220px}
 .msg{flex:1 1 100%;order:6;font-size:15px;line-height:1.6}
 .hint{font-family:Consolas,monospace;font-size:18px;letter-spacing:1px;color:#b35a00}
-.ok{color:#1a8f3c;font-weight:bold}.bad{color:#d43b3b}
+.ok{color:#1a8f3c;font-weight:bold}.bad{color:#d43b3b;font-weight:bold}.x{text-decoration:underline wavy}
 .w-ok{color:#1a8f3c;font-weight:bold}.w-bad{color:#d43b3b;text-decoration:underline}
 .score{font-size:20px;font-weight:bold}
 button.opt{display:block;width:100%;text-align:left;margin:4px 0}
@@ -130,13 +130,32 @@ function soundsLike(t,u){                              // t=정답 단어, u=학
   return t[0]===u[0]&&lev(t,u)<=(t.length>=8?2:1);
 }
 /** 정답·학생 토큰을 맞춰 보고 → {ok:소리 다 맞음, fix:[[학생,정답]...] 철자만 틀린 곳, miss:소리부터 다른 정답 단어 수} */
-function soundCheck(target,typed){
-  const a=norm(target),b=norm(typed),n=a.length,m=b.length;
-  const d=Array.from({length:n+1},()=>Array(m+1).fill(0));
+function lcsPairs(a,b){                               // 같은 단어끼리 맞춘 [정답 자리, 학생 자리] 목록 + 끝 표시 [n,m]
+  const n=a.length,m=b.length,d=Array.from({length:n+1},()=>Array(m+1).fill(0));
   for(let i=1;i<=n;i++)for(let j=1;j<=m;j++)d[i][j]=a[i-1]===b[j-1]?d[i-1][j-1]+1:Math.max(d[i-1][j],d[i][j-1]);
   const pairs=[];let i=n,j=m;
   while(i>0&&j>0){if(a[i-1]===b[j-1]){pairs.unshift([i-1,j-1]);i--;j--}else if(d[i-1][j]>=d[i][j-1])i--;else j--}
-  pairs.push([n,m]);
+  pairs.push([n,m]);return pairs;
+}
+/** 학생이 쓴 문장을 단어별로: {w:학생 단어, ok:맞음?}, 빠진 자리는 {w:null} (원장님 지시 2026-12-18: 맞은 곳 초록·틀린 곳 빨강)
+ *  shortcut: 숫자는 학생 쪽을 단어별로 읽어서 "twenty one"(정답 21)처럼 띄어 쓴 숫자는 빨강으로 보일 수 있음 — 정답 판정은 문장 전체로 하니 통과엔 지장 없음 */
+function markTyped(target,typed){
+  const a=norm(target),b=[],own=[],raw=typed.trim().split(/\s+/).filter(Boolean);
+  raw.forEach((w,k)=>norm(w).forEach(t=>{b.push(t);own.push(k)}));
+  const out=[];let pi=0,pj=0;
+  const good=raw.map((_,k)=>own.includes(k)?true:null);    // 문장부호만 있는 단어(null)는 색 없이
+  const pairs=lcsPairs(a,b);
+  for(const [x,y] of pairs){
+    for(let j=pj;j<y;j++)good[own[j]]=false;
+    if(y===pj&&x>pi)out.push({at:y===b.length?raw.length:own[y],miss:x-pi});   // 학생이 아예 안 쓴 정답 단어
+    pi=x+1;pj=y+1;
+  }
+  const res=[];raw.forEach((w,k)=>{out.filter(o=>o.at===k).forEach(()=>res.push({w:null}));res.push({w,ok:good[k]})});
+  out.filter(o=>o.at===raw.length).forEach(()=>res.push({w:null}));
+  return res;
+}
+function soundCheck(target,typed){
+  const a=norm(target),b=norm(typed),pairs=lcsPairs(a,b);
   const fix=[];let miss=0,pi=0,pj=0;
   for(const [x,y] of pairs){                           // 맞은 단어 사이의 빈 구간끼리 비교
     const T=a.slice(pi,x),U=b.slice(pj,y);
@@ -262,7 +281,7 @@ function renderVocab(p){
 
 /* ---------- 받아쓰기 ---------- */
 function renderDict(p){
-  info.textContent='문장을 듣고 영어로 입력하세요. 사람·장소 같은 고유명사 철자는 미리 보여줘요. 소리는 맞게 들었는데 철자만 틀리면 바로 정답 철자를 알려 줘요(틀린 횟수에 안 들어가요). 맞을 때까지 계속 도전! 틀리면 문장을 한 번 더 들려줘요. '+HINT_AFTER+'번 틀리면 힌트가 나오고, 더 틀리면 힌트가 점점 늘어나요. (엔터 = 확인)';
+  info.textContent='문장을 듣고 영어로 입력하세요. 사람·장소 같은 고유명사 철자는 미리 보여줘요. 확인을 누르면 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. 소리는 맞게 들었는데 철자만 틀리면 바로 정답 철자를 알려 줘요(틀린 횟수에 안 들어가요). 맞을 때까지 계속 도전! 틀리면 문장을 한 번 더 들려줘요. '+HINT_AFTER+'번 틀리면 힌트가 나오고, 더 틀리면 힌트가 점점 늘어나요. (엔터 = 확인)';
   const rows=[],S=st(p,'dict');
   p.sentences.forEach((s,i)=>{
     const row=mk('div','row'+(i>S.done?' lock':''));row.dataset.i=i;row.appendChild(mk('span','n',i+1));playBtns(row,p,i);
@@ -292,9 +311,10 @@ function renderDict(p){
         else msg.innerHTML+='<br>🎉 이 지문 받아쓰기를 모두 끝냈어요!';
         return;
       }
+      const colored="📝 내 답: "+markTyped(s,typed).map(o=>o.w===null?"<span class=\"bad\" title=\"빠진 단어\">＿</span>":o.ok===null?esc(o.w):"<span class=\""+(o.ok?"ok":"bad x")+"\">"+esc(o.w)+"</span>").join(" ")+"<br>";
       const sc=soundCheck(s,typed),fixHtml=sc.fix.map(([u,t])=>'<s>'+esc(u)+'</s> → <b class="ok">'+esc(t)+'</b>').join(', ');
       if(sc.ok&&sc.fix.length){                          // 소리는 다 맞고 철자만 틀림 → 칭찬 + 정답 철자, 틀린 횟수에 안 셈
-        msg.innerHTML='<span class="ok">👂 잘 들었어요! 소리는 다 맞았어요.</span> 철자만 고쳐서 다시 확인을 눌러요.<br>✏️ '+fixHtml;
+        msg.innerHTML=colored+'<span class="ok">👂 잘 들었어요! 소리는 다 맞았어요.</span> 철자만 고쳐서 다시 확인을 눌러요.<br>✏️ '+fixHtml;
         const w=sc.fix[0][0].split(' ')[0],m=new RegExp('\\b'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','i').exec(inp.value);
         inp.focus();if(m)inp.setSelectionRange(m.index,m.index+m[0].length);   // 틀린 단어를 골라 둬서 바로 덮어쓰게
         return;
@@ -304,7 +324,7 @@ function renderDict(p){
       if(sc.fix.length)h+='<br>👂 이 단어는 소리는 맞았어요(철자만 고치기): '+fixHtml;
       if(tries>=HINT_AFTER){const n=tries-HINT_AFTER+1;h+='<br>💡 힌트 '+n+'단계: <span class="hint">'+hintFor(s,typed,n)+'</span>'}
       if(tries>=MEANING_AFTER&&p.ko&&p.ko[i])h+='<br>🇰🇷 문장 뜻: '+esc(p.ko[i]);
-      msg.innerHTML=h;
+      msg.innerHTML=colored+h;
       if(tries>=REVEAL_AFTER){
         const rv=mk('button','rv','정답 보기');rv.onclick=()=>{msg.append(mk('div','hint',s))};msg.append(' ',rv);
       }
