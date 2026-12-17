@@ -152,8 +152,9 @@ function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor
 
 /* ---------- 내용 맞추기 (문장마다 듣고 알맞은 해석 고르기 + 단어 공부) ---------- */
 function renderListen(p){
-  if(!(p.kwrong&&p.kwrong.length===p.sentences.length)){renderPlain(p);renderVocab(p);return}
-  info.textContent='한 문장씩 듣고 알맞은 해석을 고르세요. 틀리면 문장을 다시 들려줘요. 맞히면 영어 문장이 보이고 다음 문장이 열려요.';
+  renderVocab(p);   // 핵심 단어 먼저 (원장님 지시)
+  if(!(p.kwrong&&p.kwrong.length===p.sentences.length)){renderPlain(p);return}
+  info.textContent='먼저 핵심 단어를 공부하고, 그다음 한 문장씩 듣고 알맞은 해석을 고르세요. 틀리면 문장을 다시 들려줘요. 맞히면 영어 문장이 보이고 다음 문장이 열려요.';
   const top=mk('div','row');const fb=mk('button','','▶ 전체 듣기');fb.onclick=()=>play(p.id+'/full.mp3',fb,top);
   top.append(fb);list.appendChild(top);
   const cards=[];let solved=0,firstTry=0;
@@ -181,7 +182,6 @@ function renderListen(p){
     card.appendChild(msg);list.appendChild(card);
   });
   list.appendChild(sc);
-  renderVocab(p);
 }
 
 /* ---------- 핵심 단어 공부 (알 때까지 반복) ---------- */
