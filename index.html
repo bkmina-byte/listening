@@ -401,7 +401,9 @@ function showLogin(msg){
   who.textContent='';info.textContent='';list.innerHTML='';
   document.querySelectorAll('.bar select,.bar .tab').forEach(e=>e.disabled=true);
   const box=mk('div','row col');box.innerHTML='<p class="big">👤 로그인</p><p>쏘이지에 들어갈 때 쓰는 이름과 비밀번호(비밀번호가 없으면 생년월일 6자리)를 입력하세요.</p>';
-  const nm=mk('input','in');nm.type='text';nm.placeholder='이름';const pw=mk('input','in');pw.type='password';pw.placeholder='비밀번호';
+  const nm=mk('input','in');nm.type='text';nm.placeholder='이름';// 비번 칸은 쏘이지와 같게: 글자 칸+점 가리기(한/영 입력이 쏘이지와 똑같이 들어가고, 공용 컴 크롬이 비번을 저장·자동입력하지 않게)
+    const pw=mk('input','in');pw.placeholder='비밀번호';pw.autocomplete='off';pw.spellcheck=false;pw.setAttribute('autocapitalize','off');
+    if(CSS.supports&&CSS.supports('-webkit-text-security','disc')){pw.type='text';pw.style.webkitTextSecurity='disc'}else{pw.type='password';pw.autocomplete='new-password'}
   const go=mk('button','on','로그인'),m=mk('div','msg bad',msg||'');
   async function login(){
     if(!nm.value.trim()||!pw.value)return;go.disabled=true;m.textContent='';
