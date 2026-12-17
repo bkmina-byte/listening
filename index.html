@@ -214,14 +214,15 @@ function renderVocab(p){
 
 /* ---------- 받아쓰기 ---------- */
 function renderDict(p){
-  info.textContent='문장을 듣고 영어로 입력하세요. 사람·장소·요일 같은 고유명사 철자는 미리 보여줘요. 맞을 때까지 계속 도전! 틀리면 문장을 한 번 더 들려줘요. '+HINT_AFTER+'번 틀리면 힌트가 나오고, 더 틀리면 힌트가 점점 늘어나요. (엔터 = 확인)';
+  info.textContent='문장을 듣고 영어로 입력하세요. 사람·장소 같은 고유명사 철자는 미리 보여줘요. 맞을 때까지 계속 도전! 틀리면 문장을 한 번 더 들려줘요. '+HINT_AFTER+'번 틀리면 힌트가 나오고, 더 틀리면 힌트가 점점 늘어나요. (엔터 = 확인)';
   const rows=[];
   p.sentences.forEach((s,i)=>{
     const row=mk('div','row'+(i?' lock':''));row.appendChild(mk('span','n',i+1));playBtns(row,p,i);
     const inp=mk('input','in');inp.type='text';inp.autocomplete='off';inp.autocapitalize='none';inp.spellcheck=false;inp.placeholder='여기에 입력';
     const ok=mk('button','','확인'),msg=mk('div','msg');let tries=0;
     // 고유명사(문장 중간 대문자 단어, 이어진 건 한 덩어리) 철자 미리 보여주기 — 원장님 지시
-    const names=[...new Set((s.split(/\s+/).slice(1).join(' ').match(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*/g)||[]))];
+    const names=[...new Set((s.split(/\s+/).slice(1).join(' ').match(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*/g)||[]))]
+      .filter(w=>!/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December)$/.test(w));  // 요일·달은 제외(원장님 지시)
     if(names.length)row.append(mk('div','msg','📝 고유명사 철자: '+names.join(', ')));
     function check(){
       const typed=inp.value.trim();if(!typed)return;
