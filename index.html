@@ -25,6 +25,7 @@ button.opt.good{background:#d9f2df;border-color:#1a8f3c;color:#111}
 button.opt.wrong{background:#fde2e2;color:#999}
 .col{flex-direction:column;align-items:stretch}
 .big{font-size:26px;font-weight:bold}
+button.rp{font-size:13px;padding:4px 8px;color:#888;border-color:#ddd}
 </style></head><body>
 <h1>🎧 영어 듣기 훈련</h1>
 <div class="bar">
@@ -224,6 +225,14 @@ function renderDict(p){
     const names=[...new Set((s.split(/\s+/).slice(1).join(' ').match(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*/g)||[]))]
       .filter(w=>!/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December)$/.test(w));  // 요일·달은 제외(원장님 지시)
     if(names.length)row.append(mk('div','msg','📝 고유명사 철자: '+names.join(', ')));
+    // 빠진 고유명사 신고: 카톡에 붙여넣을 문구를 복사 (원장님 지시: 카톡으로 받기)
+    const rp=mk('button','rp','🚩 빠진 고유명사 신고');rp.onclick=async()=>{
+      const w=prompt((i+1)+'번 문장에서 철자를 미리 보여줘야 할 이름(사람·장소 등)을 적어 주세요. 철자를 모르면 들리는 대로 적어도 돼요.');
+      if(!w||!w.trim())return;
+      const txt='[듣기훈련 고유명사 신고] '+p.id+(p.title?' '+p.title:'')+' / '+(i+1)+'번 문장 / 빠진 단어: '+w.trim();
+      try{await navigator.clipboard.writeText(txt);alert('복사됐어요! 학원 카톡에 붙여넣어 보내 주세요.\n\n'+txt)}
+      catch(e){prompt('아래 문구를 복사해서 학원 카톡에 보내 주세요.',txt)}
+    };
     function check(){
       const typed=inp.value.trim();if(!typed)return;
       if(norm(typed).join(' ')===norm(s).join(' ')){
@@ -246,7 +255,7 @@ function renderDict(p){
       inp.focus();const L=inp.value.length;inp.setSelectionRange(L,L);   // 입력한 글자를 그대로 두고 이어서 타이핑
     }
     ok.onclick=check;inp.onkeydown=e=>{if(e.key==='Enter')check()};
-    row.append(inp,ok,msg);list.appendChild(row);rows.push({row,inp});
+    row.append(inp,ok,rp,msg);list.appendChild(row);rows.push({row,inp});
   });
 }
 
