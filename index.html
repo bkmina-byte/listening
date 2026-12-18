@@ -534,7 +534,8 @@ async function start(){
   const last=Object.entries(REC).filter(([k])=>k!=='_test').sort((a,b)=>(b[1].at||0)-(a[1].at||0))[0];
   const idx=last?DATA.findIndex(p=>p.id===last[0]):-1;
   if(idx>=0){sel.value=idx;mode=last[1].mode||'listen'}
-  if(!REC._test&&!last&&typeof PLACEMENT!=='undefined')renderTest();   // 처음 온 학생은 레벨 테스트부터
+  const wantTest=/[?&]test\b/.test(location.search)&&!start.tested;start.tested=1;   // 쏘이지 「귀뚫나미 레벨테스트」 링크(…/listening/?test)는 바로 테스트로
+  if(typeof PLACEMENT!=='undefined'&&(wantTest||!REC._test&&!last))renderTest();   // 처음 온 학생은 레벨 테스트부터
   else render();
   if(!ok)info.textContent='⚠ 기록 서버에 연결하지 못했어요. 학습은 계속할 수 있고, 기록은 이 컴에 두었다가 나중에 보내요. '+info.textContent;
 }
