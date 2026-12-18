@@ -1,0 +1,7 @@
+1. Hello, I'm Jisu, and I write computer programs for a game company.
+2. Many people think programmers sit alone all day, but that is not true.
+3. I spend a lot of time talking with designers and other team members.
+4. Most of my day is spent finding and fixing mistakes in the code.
+5. Sometimes a single small error takes me several hours to find.
+6. That is why patience is as important as math skills.
+7. The best moment is when players enjoy something I have made.
