@@ -395,7 +395,7 @@ function renderShadow(p){
 /* ---------- 마무리: 한글 보고 영어로 말하기 ---------- */
 function renderRecall(p){
   if(!(p.ko&&p.ko.length)){info.textContent='이 지문은 한글 뜻 데이터(extras.json의 ko)가 없어서 마무리 말하기를 할 수 없어요.';return}
-  info.textContent='한글 문장만 보고 영어로 말해 보세요. '+RECALL_PASS+'점 이상이면 통과! 막히면 힌트가 나와요. (🎤 를 누르고 말하기, 크롬/엣지)';
+  info.textContent='한글 문장만 보고 영어로 말해 보세요. '+RECALL_PASS+'점 이상이면 통과! 틀리면 내가 한 말에서 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. 막히면 힌트가 나와요. (🎤 를 누르고 말하기, 크롬/엣지)';
   const S=st(p,'recall'),sum=mk('div','row'),rows=[],best=p.sentences.map((_,i)=>i<S.done?(S.best[i]??0):null),tries=p.sentences.map((_,i)=>i<S.done?(S.tries[i]||1):0);let passed=S.done;
   function upd(){sum.textContent='📊 통과 '+passed+'/'+p.sentences.length+'문장';}
   upd();list.appendChild(sum);
@@ -427,7 +427,7 @@ function renderRecall(p){
         }else{
           fails++;
           const enc=bst.score<40?'아직 많이 달라요. 한글 뜻을 천천히 떠올리며 다시 해 봐요! 💪':'거의 다 왔어요! 한 번만 더! 🔥';
-          msg.innerHTML='<span class="score bad">'+bst.score+'점</span> (통과 '+RECALL_PASS+'점) '+enc+'<br><small>AI가 들은 말: '+esc(said||'(인식 안 됨)')+' · '+fails+'번째 시도</small>';
+          msg.innerHTML='<span class="score bad">'+bst.score+'점</span> (통과 '+RECALL_PASS+'점) '+enc+'<br>🎧 AI가 들은 말: '+(said?colorTyped(s,said,true):'(인식 안 됨)')+' <small>· '+fails+'번째 시도</small>';
           extra.innerHTML='';
           if(fails>=RECALL_HINT_AFTER)extra.innerHTML='💡 힌트: <span class="hint">'+hintFor(s,said,1)+'</span>';
           if(fails>=RECALL_LISTEN_AFTER&&!heardBtn){heardBtn=mk('button','','🔊 정답 듣기');heardBtn.onclick=()=>play(p.id+'/s'+String(i+1).padStart(2,'0')+'_normal.mp3',heardBtn,row);bar.appendChild(heardBtn)}
