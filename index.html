@@ -139,9 +139,9 @@ function lcsPairs(a,b){                               // 같은 단어끼리 맞
 }
 /** 학생이 쓴 문장을 단어별로: {w:학생 단어, ok:맞음?}, 빠진 자리는 {w:null} (원장님 지시 2026-12-18: 맞은 곳 초록·틀린 곳 빨강)
  *  shortcut: 숫자는 학생 쪽을 단어별로 읽어서 "twenty one"(정답 21)처럼 띄어 쓴 숫자는 빨강으로 보일 수 있음 — 정답 판정은 문장 전체로 하니 통과엔 지장 없음 */
-function markTyped(target,typed){
-  const a=norm(target),b=[],own=[],raw=typed.trim().split(/\s+/).filter(Boolean);
-  raw.forEach((w,k)=>norm(w).forEach(t=>{b.push(t);own.push(k)}));
+function markTyped(target,typed,speech){
+  const a=norm(target,speech),b=[],own=[],raw=typed.trim().split(/\s+/).filter(Boolean);
+  raw.forEach((w,k)=>norm(w,speech).forEach(t=>{b.push(t);own.push(k)}));
   const out=[];let pi=0,pj=0;
   const good=raw.map((_,k)=>own.includes(k)?true:null);    // 문장부호만 있는 단어(null)는 색 없이
   const pairs=lcsPairs(a,b);
@@ -311,7 +311,7 @@ function renderDict(p){
         else msg.innerHTML+='<br>🎉 이 지문 받아쓰기를 모두 끝냈어요!';
         return;
       }
-      const colored="📝 내 답: "+markTyped(s,typed).map(o=>o.w===null?"<span class=\"bad\" title=\"빠진 단어\">＿</span>":o.ok===null?esc(o.w):"<span class=\""+(o.ok?"ok":"bad x")+"\">"+esc(o.w)+"</span>").join(" ")+"<br>";
+      const colored="📝 내 답: "+colorTyped(s,typed)+"<br>";
       const sc=soundCheck(s,typed),fixHtml=sc.fix.map(([u,t])=>'<s>'+esc(u)+'</s> → <b class="ok">'+esc(t)+'</b>').join(', ');
       if(sc.ok&&sc.fix.length){                          // 소리는 다 맞고 철자만 틀림 → 칭찬 + 정답 철자, 틀린 횟수에 안 셈
         msg.innerHTML=colored+'<span class="ok">👂 잘 들었어요! 소리는 다 맞았어요.</span> 철자만 고쳐서 다시 확인을 눌러요.<br>✏️ '+fixHtml;
@@ -337,11 +337,15 @@ function renderDict(p){
   });
 }
 
+/** 학생 문장 색칠 HTML: 맞음 초록, 틀림 빨강+물결 밑줄, 빠진 자리 ＿ (받아쓰기·섀도잉 같이 씀) */
+function colorTyped(target,typed,speech){
+  return markTyped(target,typed,speech).map(o=>o.w===null?"<span class=\"bad\" title=\"빠진 단어\">＿</span>":o.ok===null?esc(o.w):"<span class=\""+(o.ok?"ok":"bad x")+"\">"+esc(o.w)+"</span>").join(" ");
+}
 /* ---------- 섀도잉 ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 function stopRec(){if(rec){try{rec.abort()}catch(e){}}}
 function renderShadow(p){
-  info.textContent='문장을 듣고 따라 말해 보세요. 대본은 보이지 않아요! '+PASS_SCORE+'점 이상이면 통과, 못 넘으면 문장을 다시 들려줘요. (크롬/엣지, 마이크 허용 필요)';
+  info.textContent='문장을 듣고 따라 말해 보세요. 대본은 보이지 않아요! 틀리면 내가 한 말에서 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. '+PASS_SCORE+'점 이상이면 통과, 못 넘으면 문장을 다시 들려줘요. (크롬/엣지, 마이크 허용 필요)';
   const S=st(p,'shadow'),sum=mk('div','row'),best=p.sentences.map((_,i)=>i<S.done?(S.best[i]??null):null),rows=[];let passed=S.done;
   function upd(){const d=best.filter(x=>x!==null);sum.textContent='📊 통과 '+passed+'/'+best.length+'문장'+(d.length?' · 문장별 최고 점수 평균 '+Math.round(d.reduce((a,c)=>a+c,0)/d.length)+'점':'');}
   upd();list.appendChild(sum);
@@ -371,7 +375,7 @@ function renderShadow(p){
         }else{
           fails++;upd();
           const enc=bst.score<50?'아직 많이 달라요. 천천히 잘 듣고 다시 해 봐요! 💪':'거의 다 왔어요! 한 번만 더 해 봐요! 🔥';
-          msg.innerHTML='<span class="score bad">'+bst.score+'점</span> (통과 '+PASS_SCORE+'점) '+enc+'<br><small>AI가 들은 말: '+esc(said||'(인식 안 됨)')+' · '+fails+'번째 시도</small>';
+          msg.innerHTML='<span class="score bad">'+bst.score+'점</span> (통과 '+PASS_SCORE+'점) '+enc+'<br>🎧 AI가 들은 말: '+(said?colorTyped(s,said,true):'(인식 안 됨)')+' <small>· '+fails+'번째 시도</small>';
           if(fails>=SHADOW_REVEAL_AFTER&&!revealBtn){revealBtn=mk('button','','👁 대본 보기');revealBtn.onclick=()=>{t.style.display=''};msg.append(' ',revealBtn)}
           setTimeout(()=>replayOnce(src(fails>=3?'slow':'normal'),listen),900);   // 문장을 다시 들려주고 이어서 마이크 켬
         }
