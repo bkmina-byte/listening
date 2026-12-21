@@ -166,6 +166,14 @@ function soundCheck(target,typed){
   }
   return {ok:miss===0,fix,miss};
 }
+function finished(r){return !!(r&&r.n&&r.recall&&r.recall.done>=r.n)}   // 마무리 말하기까지 끝낸 지문(쏘이지 기록 화면과 같은 기준)
+// 지금 할 지문: 하던 지문을 끝내야 다음으로(원장님 2026-12-21). 열어만 본 지문은 치지 않고, 레벨 테스트를 새로 보면 그 단계로 옮긴다.
+function currentPassage(ids,R){
+  const did=ids.filter(k=>{const r=R[k];return r&&(r.vocab&&r.vocab.done||['listen','dict','shadow','recall'].some(m=>r[m]&&r[m].done))}).sort((a,b)=>(R[b].at||0)-(R[a].at||0));
+  const t=R._test,lv=t&&(!did.length||t.at>(R[did[0]].at||0))?t.level:(did[0]||ids[0]).slice(0,2);
+  const from=Math.max(0,ids.findIndex(k=>k.startsWith(lv)));
+  return did.find(k=>k.startsWith(lv)&&!finished(R[k]))||ids.slice(from).find(k=>!finished(R[k]))||ids.find(k=>!finished(R[k]))||null;
+}
 //LOGIC>
 
 const au=document.getElementById('au'),list=document.getElementById('list'),sel=document.getElementById('sel');
@@ -421,7 +429,8 @@ function renderRecall(p){
           if(nx)nx.classList.remove('lock');
           else{
             const t=tries.reduce((a,c)=>a+c,0),avg=Math.round(best.reduce((a,c)=>a+c,0)/best.length);
-            const fin=mk('div','row col');fin.innerHTML='<p class="big">🎉 오늘 훈련 끝!</p><p>마무리 말하기: '+best.length+'문장 모두 통과 · 평균 최고점 '+avg+'점 · 총 '+t+'번 시도</p><p>수고했어요! 다음 지문으로 넘어가 보세요. 👏</p>';
+            const fin=mk('div','row col');fin.innerHTML='<p class="big">🎉 오늘 훈련 끝!</p><p>마무리 말하기: '+best.length+'문장 모두 통과 · 평균 최고점 '+avg+'점 · 총 '+t+'번 시도</p><p>수고했어요! 다음 지문이 열렸어요. 👏</p>';
+            const nb=mk('button','on','▶ 다음 지문으로');nb.onclick=goCurrent;fin.appendChild(nb);
             list.appendChild(fin);
           }
         }else{
@@ -448,12 +457,19 @@ const API='https://bakkum-class.dndsu2810.workers.dev/api/listening/';
 let me=JSON.parse(sessionStorage.getItem('lt_me')||'null');   // 브라우저를 닫으면 로그아웃(학원 컴 공용), 표는 3시간 유효
 let REC={};                                                   // 지문 id → {listen|dict|shadow|recall:{done,tries[],best[]}, vocab:{done}, mode, at}
 const who=document.getElementById('who');
+let synced=false;                                             // 기록을 받아온 뒤에만 지문을 잠금(서버가 안 되면 다 열어 둠)
+function picks(){                                             // 지문 목록에는 끝낸 지문(복습)과 지금 할 지문만. 지금 할 지문 번호를 돌려줌
+  const c=synced?currentPassage(DATA.map(p=>p.id),REC):null;
+  DATA.forEach((p,i)=>{const o=sel.options[i],f=finished(REC[p.id]);o.hidden=o.disabled=!!c&&p.id!==c&&!f;o.textContent=(f?'✓ ':p.id===c?'▶ ':'')+p.id+(p.title?' · '+p.title:'')});
+  return DATA.findIndex(p=>p.id===c);
+}
+function goCurrent(){const c=picks();if(c>=0){sel.value=c;mode=(REC[DATA[c].id]||{}).mode||'listen'}render()}
 const pendKey=()=>'lt_pend_'+me.name;
 function st(p,m){const r=(REC[p.id]=REC[p.id]||{});return r[m]=r[m]||{done:0,tries:[],best:[]}}
 function save(p,m){                                           // 문장 하나 끝낼 때마다 그 지문 한 줄만 보냄
   if(!me)return;const r=REC[p.id]||(REC[p.id]={});r.mode=m;r.at=Date.now();r.n=p.sentences.length;r.title=p.title||'';   // n·title: 선생님 기록 화면용
   const pend=JSON.parse(localStorage.getItem(pendKey())||'{}');pend[p.id]=r;localStorage.setItem(pendKey(),JSON.stringify(pend));
-  sync();
+  picks();sync();
 }
 async function sync(){                                        // 못 보낸 기록(pend)은 그 컴에 남겼다가 다음 저장 때 같이 보냄
   const pend=JSON.parse(localStorage.getItem(pendKey())||'{}');
@@ -465,10 +481,10 @@ async function sync(){                                        // 못 보낸 기�
     const now=JSON.parse(localStorage.getItem(pendKey())||'{}');items.forEach(it=>{if(now[it.passage]&&now[it.passage].at===it.at)delete now[it.passage]});
     localStorage.setItem(pendKey(),JSON.stringify(now));
     for(const [k,v] of Object.entries(j.records||{}))if(!now[k])REC[k]=v;
-    return true;
+    synced=true;picks();return true;
   }catch(e){return false}
 }
-function logout(msg){stopAudio();me=null;REC={};sessionStorage.removeItem('lt_me');showLogin(msg)}
+function logout(msg){stopAudio();me=null;REC={};synced=false;sessionStorage.removeItem('lt_me');showLogin(msg)}
 function showLogin(msg){
   who.textContent='';info.textContent='';list.innerHTML='';
   document.querySelectorAll('.bar select,.bar .tab').forEach(e=>e.disabled=true);
@@ -501,9 +517,9 @@ function renderTest(){
     const lv=L.map(x=>x.level);let k=got.findIndex(c=>c<2);   // 처음으로 2개를 다 못 맞힌 단계
     const level=k<0?lv[lv.length-1]:got[k]===1?lv[k]:lv[Math.max(0,k-1)];
     const t=(REC._test={level,got:got.slice(),at:Date.now()});save({id:'_test',sentences:[],title:'레벨 테스트'},'test');
-    const first=DATA.findIndex(p=>p.id.startsWith(level+'-'));
+    const c=picks(),to=c>=0?DATA[c].id:level;
     box.innerHTML='<p class="big">🎉 테스트 끝!</p><p>추천 시작 단계: <b class="big">'+level+'</b></p><p>'+L.slice(0,got.length).map((x,i)=>x.level+' '+got[i]+'/2').join(' · ')+'</p>';
-    const go=mk('button','on','▶ '+level+' 지문으로 시작하기');go.onclick=()=>{if(first>=0)sel.value=first;mode='listen';render()};box.appendChild(go);
+    const go=mk('button','on','▶ '+to+' 지문으로 시작하기');go.onclick=goCurrent;box.appendChild(go);
   }
   function show(){
     const lvl=L[li],it=lvl.items[qi],n=L.slice(0,li).reduce((a,x)=>a+x.items.length,0)+qi+1,total=L.reduce((a,x)=>a+x.items.length,0);
@@ -531,12 +547,10 @@ async function start(){
   list.innerHTML='';info.textContent='기록을 불러오는 중…';
   const ok=await sync();if(!me)return;
   // 마지막으로 한 지문·단계에서 이어서
-  const last=Object.entries(REC).filter(([k])=>k!=='_test').sort((a,b)=>(b[1].at||0)-(a[1].at||0))[0];
-  const idx=last?DATA.findIndex(p=>p.id===last[0]):-1;
-  if(idx>=0){sel.value=idx;mode=last[1].mode||'listen'}
+  const last=Object.keys(REC).some(k=>k!=='_test');
   const wantTest=/[?&]test\b/.test(location.search)&&!start.tested;start.tested=1;   // 쏘이지 「귀뚫나미 레벨테스트」 링크(…/listening/?test)는 바로 테스트로
-  if(typeof PLACEMENT!=='undefined'&&(wantTest||!REC._test&&!last))renderTest();   // 처음 온 학생은 레벨 테스트부터
-  else render();
+  if(typeof PLACEMENT!=='undefined'&&(wantTest||ok&&!REC._test&&!last))renderTest();   // 처음 온 학생은 레벨 테스트부터
+  else goCurrent();
   if(!ok)info.textContent='⚠ 기록 서버에 연결하지 못했어요. 학습은 계속할 수 있고, 기록은 이 컴에 두었다가 나중에 보내요. '+info.textContent;
 }
 
@@ -552,7 +566,7 @@ function render(){
     bar.appendChild(rs);list.prepend(bar);
     const cur=list.querySelector('[data-i="'+s.done+'"]');if(cur)setTimeout(()=>cur.scrollIntoView({block:'center'}),50);
   }
-  if(me&&(!REC[p.id]||REC[p.id].mode!==m)){(REC[p.id]=REC[p.id]||{});save(p,m)}   // 마지막 위치(지문·단계) 기록
+  if(me&&!finished(REC[p.id])&&(!REC[p.id]||REC[p.id].mode!==m)){(REC[p.id]=REC[p.id]||{});save(p,m)}   // 마지막 위치(지문·단계) 기록
 }
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{mode=b.dataset.m;render()});
 sel.onchange=render;
