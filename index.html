@@ -24,6 +24,7 @@ button.opt{display:block;width:100%;text-align:left;margin:4px 0}
 button.opt.good{background:#d9f2df;border-color:#1a8f3c;color:#111}
 button.opt.wrong{background:#fde2e2;color:#999}
 .col{flex-direction:column;align-items:stretch}
+button.tab:disabled{opacity:.4;cursor:not-allowed}
 .big{font-size:26px;font-weight:bold}
 button.rp{font-size:13px;padding:4px 8px;color:#888;border-color:#ddd}
 </style></head><body>
@@ -167,9 +168,12 @@ function soundCheck(target,typed){
   return {ok:miss===0,fix,miss};
 }
 function finished(r){return !!(r&&r.n&&r.recall&&r.recall.done>=r.n)}   // 마무리 말하기까지 끝낸 지문(쏘이지 기록 화면과 같은 기준)
+const STAGES=['listen','dict','shadow','recall'];
+function stageOpen(r,m,n){return finished(r)||STAGES.slice(0,STAGES.indexOf(m)).every(x=>r&&r[x]&&r[x].done>=n)}   // 앞 단계를 다 끝내야 열림(원장님 2026-12-21), 끝낸 지문은 복습이라 다 열림
+function currentStage(r,n){return STAGES.find(m=>!(r&&r[m]&&r[m].done>=n))||'listen'}
 // 지금 할 지문: 하던 지문을 끝내야 다음으로(원장님 2026-12-21). 열어만 본 지문은 치지 않고, 레벨 테스트를 새로 보면 그 단계로 옮긴다.
 function currentPassage(ids,R){
-  const did=ids.filter(k=>{const r=R[k];return r&&(r.vocab&&r.vocab.done||['listen','dict','shadow','recall'].some(m=>r[m]&&r[m].done))}).sort((a,b)=>(R[b].at||0)-(R[a].at||0));
+  const did=ids.filter(k=>{const r=R[k];return r&&(r.vocab&&r.vocab.done||STAGES.some(m=>r[m]&&r[m].done))}).sort((a,b)=>(R[b].at||0)-(R[a].at||0));
   const t=R._test,lv=t&&(!did.length||t.at>(R[did[0]].at||0))?t.level:(did[0]||ids[0]).slice(0,2);
   const from=Math.max(0,ids.findIndex(k=>k.startsWith(lv)));
   return did.find(k=>k.startsWith(lv)&&!finished(R[k]))||ids.slice(from).find(k=>!finished(R[k]))||ids.find(k=>!finished(R[k]))||null;
@@ -463,13 +467,20 @@ function picks(){                                             // 지문 목록�
   DATA.forEach((p,i)=>{const o=sel.options[i],f=finished(REC[p.id]);o.hidden=o.disabled=!!c&&p.id!==c&&!f;o.textContent=(f?'✓ ':p.id===c?'▶ ':'')+p.id+(p.title?' · '+p.title:'')});
   return DATA.findIndex(p=>p.id===c);
 }
-function goCurrent(){const c=picks();if(c>=0){sel.value=c;mode=(REC[DATA[c].id]||{}).mode||'listen'}render()}
+function goCurrent(){const c=picks();if(c>=0){sel.value=c;mode=currentStage(REC[DATA[c].id],DATA[c].sentences.length)}render()}
+const tabOf=m=>document.querySelector('.tab[data-m="'+m+'"]');
+function tabs(p){                                             // 단계 탭 잠금 + 다 끝낸 단계면 아래에 다음 단계 버튼
+  STAGES.forEach(m=>{tabOf(m).disabled=synced&&!stageOpen(REC[p.id],m,p.sentences.length)});
+  const nx=STAGES[STAGES.indexOf(mode)+1],s=REC[p.id]&&REC[p.id][mode];
+  if(nx&&s&&s.done>=p.sentences.length&&!document.getElementById('nextStage')){
+    const row=mk('div','row'),b=mk('button','on','▶ 다음 단계: '+tabOf(nx).textContent);row.id='nextStage';b.onclick=()=>{mode=nx;render();scrollTo(0,0)};row.append(mk('span','','🎉 이 단계 끝!'),b);list.appendChild(row)}
+}
 const pendKey=()=>'lt_pend_'+me.name;
 function st(p,m){const r=(REC[p.id]=REC[p.id]||{});return r[m]=r[m]||{done:0,tries:[],best:[]}}
 function save(p,m){                                           // 문장 하나 끝낼 때마다 그 지문 한 줄만 보냄
   if(!me)return;const r=REC[p.id]||(REC[p.id]={});r.mode=m;r.at=Date.now();r.n=p.sentences.length;r.title=p.title||'';   // n·title: 선생님 기록 화면용
   const pend=JSON.parse(localStorage.getItem(pendKey())||'{}');pend[p.id]=r;localStorage.setItem(pendKey(),JSON.stringify(pend));
-  picks();sync();
+  picks();if(m!=='test')tabs(p);sync();
 }
 async function sync(){                                        // 못 보낸 기록(pend)은 그 컴에 남겼다가 다음 저장 때 같이 보냄
   const pend=JSON.parse(localStorage.getItem(pendKey())||'{}');
@@ -480,7 +491,7 @@ async function sync(){                                        // 못 보낸 기�
     if(!r.ok)throw 0;const j=await r.json();
     const now=JSON.parse(localStorage.getItem(pendKey())||'{}');items.forEach(it=>{if(now[it.passage]&&now[it.passage].at===it.at)delete now[it.passage]});
     localStorage.setItem(pendKey(),JSON.stringify(now));
-    for(const [k,v] of Object.entries(j.records||{}))if(!now[k])REC[k]=v;
+    for(const [k,v] of Object.entries(j.records||{}))if(!now[k]&&!(REC[k]&&(REC[k].at||0)>=v.at))REC[k]=v;   // 화면이 쥐고 있는 기록을 같은 내용의 새 객체로 바꾸면 그 뒤 푼 문장이 저장되지 않음 → 서버 것이 더 새로울 때만
     synced=true;picks();return true;
   }catch(e){return false}
 }
@@ -555,6 +566,7 @@ async function start(){
 }
 
 function render(){
+  {const p=DATA[sel.value],n=p.sentences.length;if(synced&&!stageOpen(REC[p.id],mode,n))mode=currentStage(REC[p.id],n)}
   stopAudio();if(rec){try{rec.abort()}catch(e){}}
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('sel',b.dataset.m===mode));
   list.innerHTML='';const p=DATA[sel.value],m=mode;
@@ -566,6 +578,7 @@ function render(){
     bar.appendChild(rs);list.prepend(bar);
     const cur=list.querySelector('[data-i="'+s.done+'"]');if(cur)setTimeout(()=>cur.scrollIntoView({block:'center'}),50);
   }
+  tabs(p);
   if(me&&!finished(REC[p.id])&&(!REC[p.id]||REC[p.id].mode!==m)){(REC[p.id]=REC[p.id]||{});save(p,m)}   // 마지막 위치(지문·단계) 기록
 }
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{mode=b.dataset.m;render()});
