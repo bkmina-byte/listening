@@ -318,7 +318,7 @@ function renderDict(p){
       if(norm(typed).join(' ')===norm(s).join(' ')){
         row.classList.add('done');inp.disabled=ok.disabled=true;
         msg.innerHTML='<span class="ok">✔ 정답!</span> '+s.replace(/</g,'&lt;')+(tries?'  <small>('+(tries+1)+'번째에 성공)</small>':'');
-        stopAudio();S.tries[i]=tries+1;S.done=Math.max(S.done,i+1);save(p,'dict');
+        stopAudio();S.tries[i]=tries+1;const fin=finished(REC[p.id]);S.done=Math.max(S.done,i+1);save(p,'dict');if(!fin&&S.done>=p.sentences.length)dayEnd();
         const nx=rows[i+1];if(nx){nx.row.classList.remove('lock');nx.inp.focus();nx.row.querySelectorAll('button')[1].click()}
         else msg.innerHTML+='<br>🎉 이 지문 받아쓰기를 모두 끝냈어요!';
         return;
@@ -428,7 +428,7 @@ function renderRecall(p){
         if(bst.score>=RECALL_PASS){
           row.classList.add('done');mic.disabled=true;passed++;upd();extra.innerHTML='';
           msg.innerHTML='<span class="score">'+bst.score+'점</span> 🎉 통과!'+(fails?' <small>('+(fails+1)+'번째에 성공)</small>':' 한 번에 성공!')+'<br><b>'+esc(s)+'</b>';
-          tries[i]=fails+1;S.best[i]=best[i];S.tries[i]=fails+1;S.done=Math.max(S.done,i+1);save(p,'recall');
+          tries[i]=fails+1;S.best[i]=best[i];S.tries[i]=fails+1;const fin=finished(REC[p.id]);S.done=Math.max(S.done,i+1);save(p,'recall');if(!fin&&finished(REC[p.id]))dayEnd();
           const nx=rows[i+1];
           if(nx)nx.classList.remove('lock');
           else{
@@ -467,14 +467,16 @@ function picks(){                                             // 지문 목록�
   DATA.forEach((p,i)=>{const o=sel.options[i],f=finished(REC[p.id]);o.hidden=o.disabled=!!c&&p.id!==c&&!f;o.textContent=(f?'✓ ':p.id===c?'▶ ':'')+p.id+(p.title?' · '+p.title:'')});
   return DATA.findIndex(p=>p.id===c);
 }
-function goCurrent(){const c=picks();if(c>=0){sel.value=c;mode=currentStage(REC[DATA[c].id],DATA[c].sentences.length)}render()}
+function goCurrent(){sel.disabled=false;const c=picks();if(c>=0){sel.value=c;mode=currentStage(REC[DATA[c].id],DATA[c].sentences.length)}render()}
 const tabOf=m=>document.querySelector('.tab[data-m="'+m+'"]');
 function tabs(p){                                             // 단계 탭 잠금 + 다 끝낸 단계면 아래에 다음 단계 버튼
   STAGES.forEach(m=>{tabOf(m).disabled=synced&&!stageOpen(REC[p.id],m,p.sentences.length)});
   const nx=STAGES[STAGES.indexOf(mode)+1],s=REC[p.id]&&REC[p.id][mode];
-  if(nx&&s&&s.done>=p.sentences.length&&!document.getElementById('nextStage')){
+  if(nx&&mode!=='dict'&&s&&s.done>=p.sentences.length&&!document.getElementById('nextStage')){   // 받아쓰기 뒤는 다음 시간에(하루 2단계)
     const row=mk('div','row'),b=mk('button','on','▶ 다음 단계: '+tabOf(nx).textContent);row.id='nextStage';b.onclick=()=>{mode=nx;render();scrollTo(0,0)};row.append(mk('span','','🎉 이 단계 끝!'),b);list.appendChild(row)}
 }
+// 4단계를 하루 2개씩(원장님 2026-12-23): 받아쓰기·마무리 말하기를 끝내면 오늘은 여기까지
+function dayEnd(){const d=document.createElement('dialog');d.style.cssText='border:0;border-radius:14px;padding:24px;max-width:340px;text-align:center';d.innerHTML='<p class="big">🎉 수고했어요!</p><p>오늘 학습은 여기서 마무리 하고<br>다음 시간에 이어서 해요.</p>';const b=mk('button','on','확인');b.onclick=()=>{d.close();d.remove()};d.appendChild(b);document.body.appendChild(d);d.showModal()}
 const pendKey=()=>'lt_pend_'+me.name;
 function st(p,m){const r=(REC[p.id]=REC[p.id]||{});return r[m]=r[m]||{done:0,tries:[],best:[]}}
 function save(p,m){                                           // 문장 하나 끝낼 때마다 그 지문 한 줄만 보냄
@@ -520,7 +522,7 @@ function showLogin(msg){
    M1부터 단계마다 2문장: 듣고 알맞은 해석 고르기(다시 고르기 없음). 2개 다 맞히면 다음 단계,
    1개면 그 단계, 0개면 바로 아래 단계를 시작 단계로 추천. 문항은 test/placement.js(make_placement.js). */
 function renderTest(){
-  stopAudio();document.querySelectorAll('.tab').forEach(b=>b.classList.remove('sel'));
+  stopAudio();document.querySelectorAll('.tab').forEach(b=>b.classList.remove('sel'));document.querySelectorAll('.bar select,.bar .tab').forEach(e=>e.disabled=true);   // 테스트 중엔 지문·단계를 못 바꿈: 건너뛰고 푼 지문이 테스트 뒤 숨겨져 초기화처럼 보였음
   list.innerHTML='';info.textContent='🎯 귀 레벨 테스트 — 문장을 듣고 알맞은 해석을 골라요. 쉬운 문장부터 점점 어려워져요. 한 번만 고를 수 있으니 잘 듣고 고르세요! (느리게 듣기·다시 듣기는 얼마든지 돼요)';
   const L=PLACEMENT,got=[];let li=0,qi=0,right=0;
   const box=mk('div','row col');list.appendChild(box);
