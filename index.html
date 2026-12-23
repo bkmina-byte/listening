@@ -480,7 +480,7 @@ function dayEnd(){const d=document.createElement('dialog');d.style.cssText='bord
 const pendKey=()=>'lt_pend_'+me.name;
 function st(p,m){const r=(REC[p.id]=REC[p.id]||{});return r[m]=r[m]||{done:0,tries:[],best:[]}}
 function save(p,m){                                           // 문장 하나 끝낼 때마다 그 지문 한 줄만 보냄
-  if(!me)return;const r=REC[p.id]||(REC[p.id]={});r.mode=m;r.at=Date.now();r.n=p.sentences.length;r.title=p.title||'';   // n·title: 선생님 기록 화면용
+  if(!me)return;const r=REC[p.id]||(REC[p.id]={});r.mode=m;r.at=Math.max(Date.now(),(r.at||0)+1);r.n=p.sentences.length;r.title=p.title||'';   // n·title: 선생님 기록 화면용
   const pend=JSON.parse(localStorage.getItem(pendKey())||'{}');pend[p.id]=r;localStorage.setItem(pendKey(),JSON.stringify(pend));
   picks();if(m!=='test')tabs(p);sync();
 }
@@ -493,10 +493,13 @@ async function sync(){                                        // 못 보낸 기�
     if(!r.ok)throw 0;const j=await r.json();
     const now=JSON.parse(localStorage.getItem(pendKey())||'{}');items.forEach(it=>{if(now[it.passage]&&now[it.passage].at===it.at)delete now[it.passage]});
     localStorage.setItem(pendKey(),JSON.stringify(now));
-    for(const [k,v] of Object.entries(j.records||{}))if(!now[k]&&!(REC[k]&&(REC[k].at||0)>=v.at))REC[k]=v;   // 화면이 쥐고 있는 기록을 같은 내용의 새 객체로 바꾸면 그 뒤 푼 문장이 저장되지 않음 → 서버 것이 더 새로울 때만
-    synced=true;picks();return true;
+    let cur=false;for(const [k,v] of Object.entries(j.records||{}))if(!now[k]&&!(REC[k]&&(REC[k].at||0)>=v.at)){if(REC[k]&&DATA[sel.value]&&DATA[sel.value].id===k)cur=true;REC[k]=v}   // 화면이 쥐고 있는 기록을 같은 내용의 새 객체로 바꾸면 그 뒤 푼 문장이 저장되지 않음 → 서버 것이 더 새로울 때만
+    synced=true;picks();if(cur&&document.querySelector('.tab.sel'))render();return true;
   }catch(e){return false}
 }
+const hasPend=()=>!!me&&Object.keys(JSON.parse(localStorage.getItem(pendKey())||'{}')).length>0;
+setInterval(()=>{if(hasPend())sync()},20000);
+addEventListener('beforeunload',e=>{if(hasPend()){sync();e.preventDefault();e.returnValue=''}});
 function logout(msg){stopAudio();me=null;REC={};synced=false;sessionStorage.removeItem('lt_me');showLogin(msg)}
 function showLogin(msg){
   who.textContent='';info.textContent='';list.innerHTML='';
