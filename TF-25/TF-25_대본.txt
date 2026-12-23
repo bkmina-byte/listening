@@ -1,0 +1,10 @@
+1. So last time we talked about light as a wave, and today we will use that idea to explain the color of the sky.
+2. A surprisingly common belief is that the sky is blue because it reflects the ocean.
+3. That cannot be correct, since the sky looks just as blue over deserts far from any sea.
+4. The real explanation is a process called Rayleigh scattering.
+5. Sunlight contains all the colors, and each color has a different wavelength.
+6. When sunlight enters the atmosphere, it collides with tiny gas molecules, mostly nitrogen and oxygen.
+7. These molecules scatter shorter wavelengths, such as blue, much more strongly than longer wavelengths, such as red.
+8. As a result, blue light is spread across the whole sky and reaches our eyes from every direction.
+9. Now, here is the interesting part, because the same process explains red sunsets.
+10. When the sun is low, its light travels through much more air, so most of the blue is scattered away before it reaches us.

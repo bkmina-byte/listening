@@ -1,0 +1,10 @@
+1. Today we are going to tackle an old puzzle in economics known as the paradox of value.
+2. Water is essential for life, yet it is usually cheap, while diamonds are not essential at all and yet they are very expensive.
+3. Adam Smith pointed out this puzzle, and for a long time economists struggled to explain it.
+4. The solution came with the idea of marginal utility.
+5. Marginal utility is the extra satisfaction we get from one more unit of something.
+6. Because water is so plentiful, the value of one additional glass is quite small for most people.
+7. Diamonds, on the other hand, are scarce, so one more diamond adds a great deal of perceived value.
+8. In other words, price depends not on the total usefulness of a good but on the value of the last unit.
+9. Now, imagine you are lost in a desert with no water at all.
+10. In that situation, you would gladly trade a diamond for a single bottle, because the marginal utility of water would suddenly become enormous.
