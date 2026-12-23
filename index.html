@@ -475,8 +475,14 @@ function tabs(p){                                             // 단계 탭 잠�
   if(nx&&mode!=='dict'&&s&&s.done>=p.sentences.length&&!document.getElementById('nextStage')){   // 받아쓰기 뒤는 다음 시간에(하루 2단계)
     const row=mk('div','row'),b=mk('button','on','▶ 다음 단계: '+tabOf(nx).textContent);row.id='nextStage';b.onclick=()=>{mode=nx;render();scrollTo(0,0)};row.append(mk('span','','🎉 이 단계 끝!'),b);list.appendChild(row)}
 }
-// 4단계를 하루 2개씩(원장님 2026-12-23): 받아쓰기·마무리 말하기를 끝내면 오늘은 여기까지
-function dayEnd(){const d=document.createElement('dialog');d.style.cssText='border:0;border-radius:14px;padding:24px;max-width:340px;text-align:center';d.innerHTML='<p class="big">🎉 수고했어요!</p><p>오늘 학습은 여기서 마무리 하고<br>다음 시간에 이어서 해요.</p>';const b=mk('button','on','확인');b.onclick=()=>{d.close();d.remove()};d.appendChild(b);document.body.appendChild(d);d.showModal()}
+// 4단계를 하루 2개씩(원장님 2026-12-23): 받아쓰기·마무리 말하기를 끝내면 물어보고, 원하면 2단계 더(하루 한 번만)
+function dayEnd(){const k='lt_day_'+me.name,t=new Date().toDateString(),more=localStorage.getItem(k)!==t;   // 오늘 이미 2단계 더 했으면 마무리 안내만
+  const d=document.createElement('dialog');d.style.cssText='border:0;border-radius:14px;padding:24px;max-width:360px;text-align:center';
+  d.innerHTML=more?'<p class="big">🎉 오늘의 학습이 완료되었습니다.</p><p>다음 단계를 한 번 더 학습할까요?</p>':'<p class="big">🎉 수고했어요!</p><p>오늘 학습은 여기서 마무리 하고<br>다음 시간에 이어서 해요.</p>';
+  const end=()=>{d.close();d.remove()},bar=mk('div','');bar.style.cssText='display:flex;gap:8px;justify-content:center';
+  if(more){const y=mk('button','on','네, 더 할게요'),n=mk('button','','아니요, 오늘은 끝');y.onclick=()=>{localStorage.setItem(k,t);end();goCurrent();scrollTo(0,0)};n.onclick=end;bar.append(y,n)}
+  else{const b=mk('button','on','확인');b.onclick=end;bar.append(b)}
+  d.appendChild(bar);document.body.appendChild(d);d.showModal()}
 const pendKey=()=>'lt_pend_'+me.name;
 function st(p,m){const r=(REC[p.id]=REC[p.id]||{});return r[m]=r[m]||{done:0,tries:[],best:[]}}
 function save(p,m){                                           // 문장 하나 끝낼 때마다 그 지문 한 줄만 보냄
