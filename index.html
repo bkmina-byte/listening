@@ -188,6 +188,8 @@ function testStep(got,i,last,max){
   if(got[i]>=max){if(i>=last)return {level:i};if(got[i+1]!=null)return {level:got[i+1]>0?i+1:i};return {go:i+1}}
   if(i<=0)return {level:0};if(got[i-1]!=null&&got[i-1]>=max)return {level:got[i]>0?i:i-1};return {go:i-1};
 }
+// 본 단계 중 가장 높은 단계를 다 맞혔는데 그 위 단계가 남아 있으면 그 번호(예: 토플 단계가 생기기 전에 H3까지 다 맞힌 학생), 아니면 -1
+function testMore(t,n,max){const g=t&&t.got||[];let i=g.length-1;while(i>=0&&g[i]==null)i--;return i>=0&&g[i]>=max&&i+1<n?i+1:-1}
 //LOGIC>
 
 const au=document.getElementById('au'),list=document.getElementById('list'),sel=document.getElementById('sel');
@@ -588,10 +590,18 @@ function showLogin(msg){
 /* ---------- 귀 레벨 테스트(원장님 지시 2026-12-17, 2026-12-24 학년에서 시작) ----------
    쏘이지 학년 단계에서 시작해 단계마다 2문장: 듣고 알맞은 해석 고르기(다시 고르기 없음).
    다 맞히면 위 단계, 틀리면 아래 단계로 옮겨 가며 추천 시작 단계를 찾는다(testStep). 문항은 test/placement.js(make_placement.js). */
-function renderTest(){
+/** H3까지 다 맞힌 학생에게 로그인할 때 그다음 단계 테스트를 권함(원장님 2026-12-24). 볼 때까지 로그인마다 뜸 */
+function askMore(k){
+  const d=document.createElement('dialog'),from=PLACEMENT[k-1].level,to=PLACEMENT[k].level==='TF'?'토플(TF)':PLACEMENT[k].level;d.style.cssText='border:0;border-radius:14px;padding:24px;max-width:380px;text-align:center';
+  d.innerHTML='<p class="big">🏆 '+from+' 단계를 모두 맞혔어요!</p><p>더 어려운 <b>'+to+' 단계</b>가 새로 생겼어요.<br>레벨 테스트를 이어서 봐 주세요. ('+PLACEMENT[k].items.length+'문제)</p>';
+  const end=()=>{d.close();d.remove()},bar=mk('div',''),y=mk('button','on','🎯 이어서 테스트 보기'),n=mk('button','','나중에');bar.style.cssText='display:flex;gap:8px;justify-content:center';
+  y.onclick=()=>{end();renderTest(k)};n.onclick=end;bar.append(y,n);d.appendChild(bar);document.body.appendChild(d);d.showModal();
+}
+/** from: 이 단계부터 이어서 봄(앞 단계 결과는 지난 테스트 것을 씀) */
+function renderTest(from){
   stopAudio();document.querySelectorAll('.tab').forEach(b=>b.classList.remove('sel'));document.querySelectorAll('.bar select,.bar .tab').forEach(e=>e.disabled=true);   // 테스트 중엔 지문·단계를 못 바꿈: 건너뛰고 푼 지문이 테스트 뒤 숨겨져 초기화처럼 보였음
   list.innerHTML='';info.textContent='🎯 귀 레벨 테스트 — 문장을 듣고 알맞은 해석을 골라요. 맞히면 더 어려운 문장, 틀리면 더 쉬운 문장이 나와요. 한 번만 고를 수 있으니 잘 듣고 고르세요! (느리게 듣기·다시 듣기는 얼마든지 돼요)';
-  const L=PLACEMENT,got=L.map(()=>null);let li=Math.min(testStart(me&&me.grade),L.length-1),qi=0,right=0,n=0;
+  const L=PLACEMENT,got=L.map((_,i)=>from?(REC._test.got[i]??null):null);let li=from||Math.min(testStart(me&&me.grade),L.length-1),qi=0,right=0,n=0;
   const box=mk('div','row col');list.appendChild(box);
   function finish(k){
     const level=L[k].level;
@@ -629,7 +639,7 @@ async function start(){
   const last=Object.keys(REC).some(k=>k!=='_test');
   const wantTest=/[?&]test\b/.test(location.search)&&!start.tested;start.tested=1;   // 쏘이지 「귀뚫나미 레벨테스트」 링크(…/listening/?test)는 바로 테스트로
   if(typeof PLACEMENT!=='undefined'&&(wantTest||ok&&!REC._test&&!last))renderTest();   // 처음 온 학생은 레벨 테스트부터
-  else goCurrent();
+  else{goCurrent();const k=ok&&typeof PLACEMENT!=='undefined'?testMore(REC._test,PLACEMENT.length,2):-1;if(k>0)askMore(k)}
   if(!ok)info.textContent='⚠ 기록 서버에 연결하지 못했어요. 학습은 계속할 수 있고, 기록은 이 컴에 두었다가 나중에 보내요. '+info.textContent;
 }
 
