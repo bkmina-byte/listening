@@ -48,7 +48,8 @@ const HINT_AFTER = 5;     // 받아쓰기: 이 횟수부터 힌트(첫 글자), 
 const MEANING_AFTER = 8;  // 받아쓰기: 이 횟수부터 한글 뜻(문장 해석)도 보여줌
 const REVEAL_AFTER = 10;  // 받아쓰기: 이 횟수부터 '정답 보기' 버튼
 const PASS_SCORE = 80;    // 섀도잉: 이 점수 이상이면 통과
-const SHADOW_REVEAL_AFTER = 5; // 섀도잉: 이 횟수 이상 못 하면 '대본 보기' 버튼 (끄려면 999)
+const SHADOW_REVEAL_AFTER = 3; // 섀도잉: 이 횟수 이상 못 하면 대본을 저절로 보여줌 (끄려면 999)
+const SKIP_AFTER = 5;     // 섀도잉·마무리: 이 횟수 이상 못 하면 '넘어가기' 버튼(원장님 2026-12-24, 27번 틀려 운 학생). 넘어간 문장은 쏘이지 기록에 표시
 const RECALL_PASS = 70;          // 마무리(한글→영어 말하기): 통과 점수
 const RECALL_HINT_AFTER = 3;     // 이 횟수 이상 틀리면 첫 글자 힌트
 const RECALL_LISTEN_AFTER = 5;   // 이 횟수 이상 틀리면 '정답 듣기' 버튼
@@ -363,18 +364,44 @@ function colorTyped(target,typed,speech){
 }
 /* ---------- 섀도잉 ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+/** 못 넘었을 때 격려: 맞게 들린 단어를 칭찬 */
+function cheer(target,said,score){
+  const good=said?markTyped(target,said,true).filter(o=>o.ok).map(o=>esc(o.w)):[];
+  return (good.length?'👍 <b class="ok">'+good.join(', ')+'</b> 잘 들렸어요! ':'괜찮아요, ')+(score>=50?'거의 다 왔어요! 🔥':'천천히 다시 해 봐요. 💪');
+}
+/** 넘어간 문장 기록: {문장 순서: 문장} — 쏘이지 기록 화면에서 선생님이 봄 */
+const skips=S=>Object.keys(S.skip||{}).length;
+function doneText(S,i){const sc=S.best[i]!=null?' ('+S.best[i]+'점)':'';return S.skip&&S.skip[i]?'➡ 넘어감'+sc:'🎉 통과'+sc}
+function skipBtn(fn){const b=mk('button','','➡ 넘어가기');b.onclick=()=>{b.disabled=true;stopAudio();stopRec();fn()};return b}
+const SKIP_MSG='<br>🌱 여러 번 열심히 했어요! 컴퓨터가 잘못 들었을 수도 있어요. 다시 해도 되고, 넘어가도 돼요.';
 function stopRec(){if(rec){try{rec.abort()}catch(e){}}}
 function renderShadow(p){
-  info.textContent='문장을 듣고 따라 말해 보세요. 대본은 보이지 않아요! 틀리면 내가 한 말에서 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. '+PASS_SCORE+'점 이상이면 통과, 못 넘으면 문장을 다시 들려줘요. (크롬/엣지, 마이크 허용 필요)';
+  info.textContent='문장을 듣고 따라 말해 보세요. 대본은 '+SHADOW_REVEAL_AFTER+'번 틀리면 보여줘요. 틀리면 내가 한 말에서 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. '+PASS_SCORE+'점 이상이면 통과, 못 넘으면 문장을 다시 들려줘요. '+SKIP_AFTER+'번 틀리면 넘어갈 수 있어요. (크롬/엣지, 마이크 허용 필요)';
   const S=st(p,'shadow'),sum=mk('div','row'),best=p.sentences.map((_,i)=>i<S.done?(S.best[i]??null):null),rows=[];let passed=S.done;
-  function upd(){const d=best.filter(x=>x!==null);sum.textContent='📊 통과 '+passed+'/'+best.length+'문장'+(d.length?' · 문장별 최고 점수 평균 '+Math.round(d.reduce((a,c)=>a+c,0)/d.length)+'점':'');}
+  function upd(){const d=best.filter(x=>x!==null);sum.textContent='📊 통과 '+(passed-skips(S))+'/'+best.length+'문장'+(skips(S)?' · 넘어감 '+skips(S):'')+(d.length?' · 문장별 최고 점수 평균 '+Math.round(d.reduce((a,c)=>a+c,0)/d.length)+'점':'');}
   upd();list.appendChild(sum);
   p.sentences.forEach((s,i)=>{
     const nn=String(i+1).padStart(2,'0'),src=k=>p.id+'/s'+nn+'_'+k+'.mp3';
     const row=mk('div','row'+(i>S.done?' lock':''));row.dataset.i=i;row.appendChild(mk('span','n',i+1));
     const b1=mk('button','','▶ 듣고 말하기'),b2=mk('button','','🐢 느리게 듣고 말하기'),mic=mk('button','','🎤 바로 말하기');
     const t=mk('div','t',s);t.style.display='none';const msg=mk('div','msg');
-    let fails=0,revealBtn=null;
+    let fails=0;
+    function finishRow(){
+      t.style.display='';row.classList.add('done');[b1,b2,mic].forEach(x=>x.disabled=true);passed++;
+      S.best[i]=best[i]??0;S.done=Math.max(S.done,i+1);upd();save(p,'shadow');
+    }
+    function goNext(){
+      const nx=rows[i+1];
+      if(nx){nx.row.classList.remove('lock');setTimeout(()=>nx.b1.click(),700)}
+      else{msg.innerHTML+='<br>🏁 섀도잉 끝! 마지막 마무리로 넘어가요. ';const go=mk('button','','➡ 마무리: 한글 보고 영어로 말하기');go.onclick=()=>{mode='recall';render()};msg.appendChild(go)}
+    }
+    function miss(html){                                 // 못 넘음(소리가 안 들린 것도 침: 마이크가 나쁘면 영영 못 빠져나감)
+      fails++;msg.innerHTML=html+' <small>· '+fails+'번째 시도</small>';
+      if(fails>=SHADOW_REVEAL_AFTER)t.style.display='';
+      if(fails>=SKIP_AFTER){msg.innerHTML+=SKIP_MSG+' ';msg.appendChild(skipBtn(()=>{
+        S.tries[i]=fails;(S.skip=S.skip||{})[i]=s;finishRow();msg.innerHTML=doneText(S,i);goNext();
+      }))}
+    }
     function listen(){
       if(!SR){alert('이 브라우저는 음성 인식을 지원하지 않아요. 크롬(Chrome) 또는 엣지(Edge)를 사용하세요.');return}
       stopRec();rec=new SR();rec.lang='en-US';rec.interimResults=false;rec.continuous=false;rec.maxAlternatives=3;
@@ -385,29 +412,23 @@ function renderShadow(p){
         for(const a of e.results[0]){const r=speechScore(s,a.transcript);if(!bst||r.score>bst.score){bst=r;said=a.transcript}}
         best[i]=Math.max(best[i]??0,bst.score);
         if(bst.score>=PASS_SCORE){
-          t.style.display='';row.classList.add('done');[b1,b2,mic].forEach(x=>x.disabled=true);passed++;upd();
-          S.best[i]=best[i];S.tries[i]=fails+1;S.done=Math.max(S.done,i+1);save(p,'shadow');
+          S.tries[i]=fails+1;finishRow();
           const words=bst.tokens.map((w,k)=>'<span class="'+(bst.flags[k]?'w-ok':'w-bad')+'">'+w+'</span>').join(' ');
           msg.innerHTML='<span class="score">'+bst.score+'점</span> 🎉 통과!'+(fails?' <small>('+(fails+1)+'번째에 성공)</small>':' 한 번에 성공!')+'<br>'+words;
-          const nx=rows[i+1];
-          if(nx){nx.row.classList.remove('lock');setTimeout(()=>nx.b1.click(),700)}
-          else{msg.innerHTML+='<br>🏁 섀도잉 끝! 마지막 마무리로 넘어가요. ';const go=mk('button','','➡ 마무리: 한글 보고 영어로 말하기');go.onclick=()=>{mode='recall';render()};msg.appendChild(go)}
+          goNext();
         }else{
-          fails++;upd();
-          const enc=bst.score<50?'아직 많이 달라요. 천천히 잘 듣고 다시 해 봐요! 💪':'거의 다 왔어요! 한 번만 더 해 봐요! 🔥';
-          msg.innerHTML='<span class="score bad">'+bst.score+'점</span> (통과 '+PASS_SCORE+'점) '+enc+'<br>🎧 AI가 들은 말: '+(said?colorTyped(s,said,true):'(인식 안 됨)')+' <small>· '+fails+'번째 시도</small>';
-          if(fails>=SHADOW_REVEAL_AFTER&&!revealBtn){revealBtn=mk('button','','👁 대본 보기');revealBtn.onclick=()=>{t.style.display=''};msg.append(' ',revealBtn)}
-          setTimeout(()=>replayOnce(src(fails>=3?'slow':'normal'),listen),900);   // 문장을 다시 들려주고 이어서 마이크 켬
+          upd();miss('<span class="score bad">'+bst.score+'점</span> (통과 '+PASS_SCORE+'점) '+cheer(s,said,bst.score)+'<br>🎧 AI가 들은 말: '+(said?colorTyped(s,said,true):'(인식 안 됨)'));
+          if(fails<SKIP_AFTER)setTimeout(()=>replayOnce(src(fails>=3?'slow':'normal'),listen),900);   // 문장을 다시 들려주고 이어서 마이크 켬. 넘어가기가 나온 뒤엔 저절로 반복하지 않음
         }
       };
-      rec.onerror=e=>{got=true;msg.textContent=e.error==='not-allowed'?'마이크 권한을 허용해 주세요.':e.error==='no-speech'?'소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.':'인식 오류: '+e.error};
-      rec.onend=()=>{mic.classList.remove('rec');mic.textContent='🎤 바로 말하기';if(!got)msg.textContent='소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.'};
+      rec.onerror=e=>{got=true;if(e.error==='no-speech')return miss('소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.','');if(e.error==='aborted')return;msg.textContent=e.error==='not-allowed'?'마이크 권한을 허용해 주세요.':'인식 오류: '+e.error};
+      rec.onend=()=>{mic.classList.remove('rec');mic.textContent='🎤 바로 말하기';if(!got)miss('소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.','')};
       rec.start();
     }
     b1.onclick=()=>{stopRec();replayOnce(src('normal'),listen)};
     b2.onclick=()=>{stopRec();replayOnce(src('slow'),listen)};
     mic.onclick=()=>{stopAudio();listen()};
-    if(i<S.done){t.style.display='';row.classList.add('done');[b1,b2,mic].forEach(x=>x.disabled=true);msg.innerHTML='🎉 통과'+(S.best[i]!=null?' ('+S.best[i]+'점)':'')}
+    if(i<S.done){t.style.display='';row.classList.add('done');[b1,b2,mic].forEach(x=>x.disabled=true);msg.innerHTML=doneText(S,i)}
     row.append(b1,b2,mic,t,msg);list.appendChild(row);rows.push({row,b1});
   });
 }
@@ -415,9 +436,9 @@ function renderShadow(p){
 /* ---------- 마무리: 한글 보고 영어로 말하기 ---------- */
 function renderRecall(p){
   if(!(p.ko&&p.ko.length)){info.textContent='이 지문은 한글 뜻 데이터(extras.json의 ko)가 없어서 마무리 말하기를 할 수 없어요.';return}
-  info.textContent='한글 문장만 보고 영어로 말해 보세요. '+RECALL_PASS+'점 이상이면 통과! 틀리면 내가 한 말에서 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. 막히면 힌트가 나와요. (🎤 를 누르고 말하기, 크롬/엣지)';
+  info.textContent='한글 문장만 보고 영어로 말해 보세요. '+RECALL_PASS+'점 이상이면 통과! 틀리면 내가 한 말에서 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. 막히면 힌트가 나오고, '+SKIP_AFTER+'번 틀리면 넘어갈 수 있어요. (🎤 를 누르고 말하기, 크롬/엣지)';
   const S=st(p,'recall'),sum=mk('div','row'),rows=[],best=p.sentences.map((_,i)=>i<S.done?(S.best[i]??0):null),tries=p.sentences.map((_,i)=>i<S.done?(S.tries[i]||1):0);let passed=S.done;
-  function upd(){sum.textContent='📊 통과 '+passed+'/'+p.sentences.length+'문장';}
+  function upd(){sum.textContent='📊 통과 '+(passed-skips(S))+'/'+p.sentences.length+'문장'+(skips(S)?' · 넘어감 '+skips(S):'');}
   upd();list.appendChild(sum);
   p.sentences.forEach((s,i)=>{
     const row=mk('div','row col'+(i>S.done?' lock':''));row.dataset.i=i;
@@ -425,6 +446,27 @@ function renderRecall(p){
     const bar=mk('div','');bar.style.cssText='display:flex;flex-wrap:wrap;gap:8px';
     const mic=mk('button','','🎤 영어로 말하기'),msg=mk('div','msg'),extra=mk('div','');
     let fails=0,heardBtn=null,showBtn=null;
+    function finishRow(n){
+      row.classList.add('done');mic.disabled=true;passed++;extra.innerHTML='';
+      tries[i]=S.tries[i]=n;S.best[i]=best[i]=best[i]??0;const fin=finished(REC[p.id]);S.done=Math.max(S.done,i+1);upd();save(p,'recall');if(!fin&&finished(REC[p.id]))dayEnd();
+      const nx=rows[i+1];
+      if(nx)nx.classList.remove('lock');
+      else{
+        const t=tries.reduce((a,c)=>a+c,0),avg=Math.round(best.reduce((a,c)=>a+c,0)/best.length),k=skips(S);
+        const fin=mk('div','row col');fin.innerHTML='<p class="big">🎉 오늘 훈련 끝!</p><p>마무리 말하기: '+(k?(best.length-k)+'문장 통과 · '+k+'문장 넘어감':best.length+'문장 모두 통과')+' · 평균 최고점 '+avg+'점 · 총 '+t+'번 시도</p><p>수고했어요! 다음 지문이 열렸어요. 👏</p>';
+        const nb=mk('button','on','▶ 다음 지문으로');nb.onclick=goCurrent;fin.appendChild(nb);
+        list.appendChild(fin);
+      }
+    }
+    function miss(html,said){                            // 못 넘음(소리가 안 들린 것도 침)
+      fails++;msg.innerHTML=html+' <small>· '+fails+'번째 시도</small>';extra.innerHTML='';
+      if(fails>=RECALL_HINT_AFTER)extra.innerHTML='💡 힌트: <span class="hint">'+hintFor(s,said,1)+'</span>';
+      if(fails>=RECALL_LISTEN_AFTER&&!heardBtn){heardBtn=mk('button','','🔊 정답 듣기');heardBtn.onclick=()=>play(p.id+'/s'+String(i+1).padStart(2,'0')+'_normal.mp3',heardBtn,row);bar.appendChild(heardBtn)}
+      if(fails>=RECALL_REVEAL_AFTER&&!showBtn){showBtn=mk('button','','👁 정답 보기');showBtn.onclick=()=>{extra.innerHTML='정답: <b>'+esc(s)+'</b>'};bar.appendChild(showBtn)}
+      if(fails>=SKIP_AFTER){msg.innerHTML+=SKIP_MSG+' ';msg.appendChild(skipBtn(()=>{
+        (S.skip=S.skip||{})[i]=s;finishRow(fails);msg.innerHTML=doneText(S,i)+'<br><b>'+esc(s)+'</b>';
+      }))}
+    }
     mic.onclick=()=>{
       if(!SR){alert('이 브라우저는 음성 인식을 지원하지 않아요. 크롬(Chrome) 또는 엣지(Edge)를 사용하세요.');return}
       stopAudio();stopRec();rec=new SR();rec.lang='en-US';rec.interimResults=false;rec.continuous=false;rec.maxAlternatives=3;
@@ -434,32 +476,15 @@ function renderRecall(p){
         for(const a of e.results[0]){const r=speechScore(s,a.transcript);if(!bst||r.score>bst.score){bst=r;said=a.transcript}}
         best[i]=Math.max(best[i]??0,bst.score);
         if(bst.score>=RECALL_PASS){
-          row.classList.add('done');mic.disabled=true;passed++;upd();extra.innerHTML='';
           msg.innerHTML='<span class="score">'+bst.score+'점</span> 🎉 통과!'+(fails?' <small>('+(fails+1)+'번째에 성공)</small>':' 한 번에 성공!')+'<br><b>'+esc(s)+'</b>';
-          tries[i]=fails+1;S.best[i]=best[i];S.tries[i]=fails+1;const fin=finished(REC[p.id]);S.done=Math.max(S.done,i+1);save(p,'recall');if(!fin&&finished(REC[p.id]))dayEnd();
-          const nx=rows[i+1];
-          if(nx)nx.classList.remove('lock');
-          else{
-            const t=tries.reduce((a,c)=>a+c,0),avg=Math.round(best.reduce((a,c)=>a+c,0)/best.length);
-            const fin=mk('div','row col');fin.innerHTML='<p class="big">🎉 오늘 훈련 끝!</p><p>마무리 말하기: '+best.length+'문장 모두 통과 · 평균 최고점 '+avg+'점 · 총 '+t+'번 시도</p><p>수고했어요! 다음 지문이 열렸어요. 👏</p>';
-            const nb=mk('button','on','▶ 다음 지문으로');nb.onclick=goCurrent;fin.appendChild(nb);
-            list.appendChild(fin);
-          }
-        }else{
-          fails++;
-          const enc=bst.score<40?'아직 많이 달라요. 한글 뜻을 천천히 떠올리며 다시 해 봐요! 💪':'거의 다 왔어요! 한 번만 더! 🔥';
-          msg.innerHTML='<span class="score bad">'+bst.score+'점</span> (통과 '+RECALL_PASS+'점) '+enc+'<br>🎧 AI가 들은 말: '+(said?colorTyped(s,said,true):'(인식 안 됨)')+' <small>· '+fails+'번째 시도</small>';
-          extra.innerHTML='';
-          if(fails>=RECALL_HINT_AFTER)extra.innerHTML='💡 힌트: <span class="hint">'+hintFor(s,said,1)+'</span>';
-          if(fails>=RECALL_LISTEN_AFTER&&!heardBtn){heardBtn=mk('button','','🔊 정답 듣기');heardBtn.onclick=()=>play(p.id+'/s'+String(i+1).padStart(2,'0')+'_normal.mp3',heardBtn,row);bar.appendChild(heardBtn)}
-          if(fails>=RECALL_REVEAL_AFTER&&!showBtn){showBtn=mk('button','','👁 정답 보기');showBtn.onclick=()=>{extra.innerHTML='정답: <b>'+esc(s)+'</b>'};bar.appendChild(showBtn)}
-        }
+          finishRow(fails+1);
+        }else miss('<span class="score bad">'+bst.score+'점</span> (통과 '+RECALL_PASS+'점) '+cheer(s,said,bst.score)+'<br>🎧 AI가 들은 말: '+(said?colorTyped(s,said,true):'(인식 안 됨)'),said);
       };
-      rec.onerror=e=>{got=true;msg.textContent=e.error==='not-allowed'?'마이크 권한을 허용해 주세요.':e.error==='no-speech'?'소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.':'인식 오류: '+e.error};
-      rec.onend=()=>{mic.classList.remove('rec');mic.textContent='🎤 영어로 말하기';if(!got)msg.textContent='소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.'};
+      rec.onerror=e=>{got=true;if(e.error==='no-speech')return miss('소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.','');if(e.error==='aborted')return;msg.textContent=e.error==='not-allowed'?'마이크 권한을 허용해 주세요.':'인식 오류: '+e.error};
+      rec.onend=()=>{mic.classList.remove('rec');mic.textContent='🎤 영어로 말하기';if(!got)miss('소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.','')};
       rec.start();
     };
-    if(i<S.done){row.classList.add('done');mic.disabled=true;msg.innerHTML='🎉 통과'+(S.best[i]!=null?' ('+S.best[i]+'점)':'')+'<br><b>'+esc(s)+'</b>'}
+    if(i<S.done){row.classList.add('done');mic.disabled=true;msg.innerHTML=doneText(S,i)+'<br><b>'+esc(s)+'</b>'}
     bar.appendChild(mic);row.append(bar,msg,extra);list.appendChild(row);rows.push(row);
   });
 }
