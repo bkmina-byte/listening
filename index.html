@@ -389,6 +389,7 @@ const skips=S=>Object.keys(S.skip||{}).length;
 function doneText(S,i){const sc=S.best[i]!=null?' ('+S.best[i]+'점)':'';return S.skip&&S.skip[i]?'➡ 넘어감'+sc:'🎉 통과'+sc}
 function skipBtn(fn){const b=mk('button','','➡ 넘어가기');b.onclick=()=>{b.disabled=true;stopAudio();stopRec();fn()};return b}
 const SKIP_MSG='<br>🌱 여러 번 열심히 했어요! 컴퓨터가 잘못 들었을 수도 있어요. 다시 해도 되고, 넘어가도 돼요.';
+const QUIET_MSG='<span class="bad">🎤 소리가 들리지 않았어요.</span> 마이크를 확인한 뒤 🎤 를 눌러 다시 시작해요.';   // 틀린 횟수로 안 셈(원장님 2026-12-25)
 function stopRec(){if(rec){try{rec.abort()}catch(e){}}}
 function renderShadow(p){
   info.textContent='문장을 듣고 따라 말해 보세요. 대본은 '+SHADOW_REVEAL_AFTER+'번 틀리면 보여줘요. 틀리면 내가 한 말에서 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. '+PASS_SCORE+'점 이상이면 통과, 못 넘으면 문장을 다시 들려줘요. '+SKIP_AFTER+'번 틀리면 넘어갈 수 있어요. '+(p.chunks?'긴 문장은 / 에서 끊어 한 덩어리씩 말해요. ':'')+'(크롬/엣지, 마이크 허용 필요)';
@@ -447,8 +448,8 @@ function renderShadow(p){
           if(fails<SKIP_AFTER)setTimeout(()=>say(fails>=3,listen),900);   // 문장을 다시 들려주고 이어서 마이크 켬. 넘어가기가 나온 뒤엔 저절로 반복하지 않음
         }
       };
-      rec.onerror=e=>{got=true;if(e.error==='no-speech')return miss('소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.','');if(e.error==='aborted')return;msg.innerHTML='<span class="bad">🎤 마이크 오류예요.</span> '+(e.error==='not-allowed'?'마이크 권한을 허용한 뒤':'선생님께 말씀드려 마이크와 인터넷을 확인한 뒤')+' 다시 시작해요. <small>('+esc(e.error)+')</small>'};
-      rec.onend=()=>{mic.classList.remove('rec');mic.textContent='🎤 바로 말하기';if(!got)miss('소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.','')};
+      rec.onerror=e=>{got=true;if(e.error==='no-speech')return (msg.innerHTML=QUIET_MSG);if(e.error==='aborted')return;msg.innerHTML='<span class="bad">🎤 마이크 오류예요.</span> '+(e.error==='not-allowed'?'마이크 권한을 허용한 뒤':'선생님께 말씀드려 마이크와 인터넷을 확인한 뒤')+' 다시 시작해요. <small>('+esc(e.error)+')</small>'};
+      rec.onend=()=>{mic.classList.remove('rec');mic.textContent='🎤 바로 말하기';if(!got)(msg.innerHTML=QUIET_MSG)};
       rec.start();
     }
     b1.onclick=()=>{stopRec();say(false,listen)};
@@ -517,8 +518,8 @@ function renderRecall(p){
           chunkDone(fails+1,'<span class="score">'+bst.score+'점</span> 🎉 통과!'+(fails?' <small>('+(fails+1)+'번째에 성공)</small>':' 한 번에 성공!'));
         }else miss('<span class="score bad">'+bst.score+'점</span> (통과 '+RECALL_PASS+'점) '+cheer(cs[c],said,bst.score)+'<br>🎧 AI가 들은 말: '+(said?colorTyped(cs[c],said,true):'(인식 안 됨)'),said);
       };
-      rec.onerror=e=>{got=true;if(e.error==='no-speech')return miss('소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.','');if(e.error==='aborted')return;msg.innerHTML='<span class="bad">🎤 마이크 오류예요.</span> '+(e.error==='not-allowed'?'마이크 권한을 허용한 뒤':'선생님께 말씀드려 마이크와 인터넷을 확인한 뒤')+' 다시 시작해요. <small>('+esc(e.error)+')</small>'};
-      rec.onend=()=>{mic.classList.remove('rec');mic.textContent='🎤 영어로 말하기';if(!got)miss('소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.','')};
+      rec.onerror=e=>{got=true;if(e.error==='no-speech')return (msg.innerHTML=QUIET_MSG);if(e.error==='aborted')return;msg.innerHTML='<span class="bad">🎤 마이크 오류예요.</span> '+(e.error==='not-allowed'?'마이크 권한을 허용한 뒤':'선생님께 말씀드려 마이크와 인터넷을 확인한 뒤')+' 다시 시작해요. <small>('+esc(e.error)+')</small>'};
+      rec.onend=()=>{mic.classList.remove('rec');mic.textContent='🎤 영어로 말하기';if(!got)(msg.innerHTML=QUIET_MSG)};
       rec.start();
     };
     if(i<S.done){row.classList.add('done');mic.disabled=true;msg.innerHTML=doneText(S,i)+'<br><b>'+esc(s)+'</b>'}else showStep();
