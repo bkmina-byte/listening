@@ -44,10 +44,10 @@ button.rp{font-size:13px;padding:4px 8px;color:#888;border-color:#ddd}
 <script src="data.js"></script>
 <script src="test/placement.js"></script>
 <script>
-const HINT_AFTER = 5;     // 받아쓰기: 이 횟수부터 힌트(첫 글자), 이후 틀릴 때마다 한 글자씩 더
-const MEANING_AFTER = 8;  // 받아쓰기: 이 횟수부터 한글 뜻(문장 해석)도 보여줌
+const KEYWORD_AFTER = 3;  // 받아쓰기: 이 횟수부터 키워드(핵심 단어) 힌트(원장님 2026-12-25)
+const HINT_AFTER = 6;     // 받아쓰기: 이 횟수부터 힌트(첫 글자), 이후 틀릴 때마다 한 글자씩 더
+const MEANING_AFTER = 5;  // 받아쓰기: 이 횟수부터 한글 뜻(문장 해석)도 보여줌
 const REVEAL_AFTER = 10;  // 받아쓰기: 이 횟수부터 '정답 보기' 버튼
-const DICT_SKIP_AFTER = 8; // 받아쓰기: 이 횟수 이상 틀리면 '넘어가기' 버튼(원장님 2026-12-25). 넘어간 문장은 쏘이지 기록에 표시
 const PASS_SCORE = 80;    // 섀도잉: 이 점수 이상이면 통과
 const CHUNK_PASS = 75;    // 섀도잉: 끊어 말하기 덩어리 통과 점수(4단어 중 1단어 틀려도 통과)
 const SHADOW_REVEAL_AFTER = 3; // 섀도잉: 이 횟수 이상 못 하면 대본을 저절로 보여줌 (끄려면 999)
@@ -191,6 +191,13 @@ function testStep(got,i,last,max){
 }
 // 본 단계 중 가장 높은 단계를 다 맞혔는데 그 위 단계가 남아 있으면 그 번호(예: 토플 단계가 생기기 전에 H3까지 다 맞힌 학생), 아니면 -1
 function testMore(t,n,max){const g=t&&t.got||[];let i=g.length-1;while(i>=0&&g[i]==null)i--;return i>=0&&g[i]>=max&&i+1<n?i+1:-1}
+// 받아쓰기 키워드 힌트: 그 문장에 든 핵심 단어, 모자라면 긴 단어로 채움(짧은 문장 2개, 10단어 이상 3개). 문장에 나온 순서대로
+function keywords(s,words){
+  const t=norm(s),k=words.map(w=>w.w).filter(w=>norm(w).every(x=>t.includes(x))),need=t.length>=10?3:2;
+  const rest=[...new Set(t)].filter(x=>x.length>=4&&!k.some(y=>norm(y).includes(x))).sort((a,b)=>b.length-a.length);
+  while(k.length<need&&rest.length)k.push(rest.shift());
+  return k.sort((a,b)=>t.indexOf(norm(a)[0])-t.indexOf(norm(b)[0]));
+}
 //LOGIC>
 
 const au=document.getElementById('au'),list=document.getElementById('list'),sel=document.getElementById('sel');
@@ -306,7 +313,7 @@ function renderVocab(p){
 
 /* ---------- 받아쓰기 ---------- */
 function renderDict(p){
-  info.textContent='문장을 듣고 영어로 입력하세요. 사람·장소 같은 고유명사 철자는 미리 보여줘요. 확인을 누르면 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. 소리는 맞게 들었는데 철자만 틀리면 바로 정답 철자를 알려 줘요(틀린 횟수에 안 들어가요). 맞을 때까지 계속 도전! 틀리면 문장을 한 번 더 들려줘요. '+HINT_AFTER+'번 틀리면 힌트가 나오고, 더 틀리면 힌트가 점점 늘어나요. '+DICT_SKIP_AFTER+'번 틀리면 넘어갈 수 있어요. (엔터 = 확인)';
+  info.textContent='문장을 듣고 영어로 입력하세요. 사람·장소 같은 고유명사 철자는 미리 보여줘요. 확인을 누르면 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. 소리는 맞게 들었는데 철자만 틀리면 바로 정답 철자를 알려 줘요(틀린 횟수에 안 들어가요). 맞을 때까지 계속 도전! 틀리면 문장을 한 번 더 들려줘요. '+KEYWORD_AFTER+'번 틀리면 키워드, '+MEANING_AFTER+'번 틀리면 문장 뜻을 보여주고, 더 틀리면 글자 힌트가 점점 늘어나요. (엔터 = 확인)';
   const rows=[],S=st(p,'dict');
   p.sentences.forEach((s,i)=>{
     const row=mk('div','row'+(i>S.done?' lock':''));row.dataset.i=i;row.appendChild(mk('span','n',i+1));playBtns(row,p,i);
@@ -348,13 +355,13 @@ function renderDict(p){
       tries++;
       let h='<span class="bad">✘ 아직 달라요. 문장을 한 번 더 들려줄게요. ('+tries+'번째 시도)</span>';
       if(sc.fix.length)h+='<br>👂 이 단어는 소리는 맞았어요(철자만 고치기): '+fixHtml;
-      if(tries>=HINT_AFTER){const n=tries-HINT_AFTER+1;h+='<br>💡 힌트 '+n+'단계: <span class="hint">'+hintFor(s,typed,n)+'</span>'}
+      if(tries>=KEYWORD_AFTER)h+='<br>🔑 키워드: <b class="hint">'+keywords(s,p.words||[]).map(esc).join(', ')+'</b>';
       if(tries>=MEANING_AFTER&&p.ko&&p.ko[i])h+='<br>🇰🇷 문장 뜻: '+esc(p.ko[i]);
+      if(tries>=HINT_AFTER){const n=tries-HINT_AFTER+1;h+='<br>💡 힌트 '+n+'단계: <span class="hint">'+hintFor(s,typed,n)+'</span>'}
       msg.innerHTML=colored+h;
       if(tries>=REVEAL_AFTER){
         const rv=mk('button','rv','정답 보기');rv.onclick=()=>{msg.append(mk('div','hint',s))};msg.append(' ',rv);
       }
-      if(tries>=DICT_SKIP_AFTER){msg.innerHTML+=SKIP_MSG.replace('컴퓨터가 잘못 들었을 수도 있어요. ','')+' ';msg.appendChild(skipBtn(()=>finish(true)))}
       replayOnce(p.id+'/s'+String(i+1).padStart(2,'0')+'_normal.mp3');
       inp.focus();const L=inp.value.length;inp.setSelectionRange(L,L);   // 입력한 글자를 그대로 두고 이어서 타이핑
     }
@@ -440,7 +447,7 @@ function renderShadow(p){
           if(fails<SKIP_AFTER)setTimeout(()=>say(fails>=3,listen),900);   // 문장을 다시 들려주고 이어서 마이크 켬. 넘어가기가 나온 뒤엔 저절로 반복하지 않음
         }
       };
-      rec.onerror=e=>{got=true;if(e.error==='no-speech')return miss('소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.','');if(e.error==='aborted')return;if(e.error==='not-allowed'){msg.textContent='마이크 권한을 허용해 주세요.';return}miss('마이크나 인터넷 문제로 듣지 못했어요 ('+esc(e.error)+'). 🎤 를 눌러 다시 해 보세요.','')};
+      rec.onerror=e=>{got=true;if(e.error==='no-speech')return miss('소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.','');if(e.error==='aborted')return;msg.innerHTML='<span class="bad">🎤 마이크 오류예요.</span> '+(e.error==='not-allowed'?'마이크 권한을 허용한 뒤':'선생님께 말씀드려 마이크와 인터넷을 확인한 뒤')+' 다시 시작해요. <small>('+esc(e.error)+')</small>'};
       rec.onend=()=>{mic.classList.remove('rec');mic.textContent='🎤 바로 말하기';if(!got)miss('소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.','')};
       rec.start();
     }
@@ -510,7 +517,7 @@ function renderRecall(p){
           chunkDone(fails+1,'<span class="score">'+bst.score+'점</span> 🎉 통과!'+(fails?' <small>('+(fails+1)+'번째에 성공)</small>':' 한 번에 성공!'));
         }else miss('<span class="score bad">'+bst.score+'점</span> (통과 '+RECALL_PASS+'점) '+cheer(cs[c],said,bst.score)+'<br>🎧 AI가 들은 말: '+(said?colorTyped(cs[c],said,true):'(인식 안 됨)'),said);
       };
-      rec.onerror=e=>{got=true;if(e.error==='no-speech')return miss('소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.','');if(e.error==='aborted')return;if(e.error==='not-allowed'){msg.textContent='마이크 권한을 허용해 주세요.';return}miss('마이크나 인터넷 문제로 듣지 못했어요 ('+esc(e.error)+'). 🎤 를 눌러 다시 해 보세요.','')};
+      rec.onerror=e=>{got=true;if(e.error==='no-speech')return miss('소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.','');if(e.error==='aborted')return;msg.innerHTML='<span class="bad">🎤 마이크 오류예요.</span> '+(e.error==='not-allowed'?'마이크 권한을 허용한 뒤':'선생님께 말씀드려 마이크와 인터넷을 확인한 뒤')+' 다시 시작해요. <small>('+esc(e.error)+')</small>'};
       rec.onend=()=>{mic.classList.remove('rec');mic.textContent='🎤 영어로 말하기';if(!got)miss('소리가 들리지 않았어요. 🎤 를 눌러 다시 해 보세요.','')};
       rec.start();
     };
