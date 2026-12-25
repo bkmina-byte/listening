@@ -32,10 +32,10 @@ button.rp{font-size:13px;padding:4px 8px;color:#888;border-color:#ddd}
 <h1>🦗 귀뚫나미 <small style="font-size:14px;font-weight:normal;color:#666">귀가 뚫리는 나만의 미션</small></h1>
 <div class="bar">
  <select id="sel"></select>
- <button class="tab" data-m="listen">내용 맞추기</button>
- <button class="tab" data-m="dict">받아쓰기</button>
- <button class="tab" data-m="shadow">섀도잉</button>
- <button class="tab" data-m="recall">마무리 말하기</button>
+ <button class="tab" data-m="listen">① 뜻 고르기</button>
+ <button class="tab" data-m="dict">② 받아쓰기</button>
+ <button class="tab" data-m="shadow">③ 따라 말하기</button>
+ <button class="tab" data-m="recall">④ 영어로 말하기</button>
  <label><input type="checkbox" id="loop"> 🔁 반복</label>
  <button id="testBtn" onclick="if(me)renderTest()">🎯 레벨 테스트</button>
  <span id="who" style="margin-left:auto;font-size:14px"></span>
@@ -422,7 +422,7 @@ function renderShadow(p){
     function goNext(){
       const nx=rows[i+1];
       if(nx){nx.row.classList.remove('lock');setTimeout(()=>nx.b1.click(),700)}
-      else{msg.innerHTML+='<br>🏁 섀도잉 끝! 마지막 마무리로 넘어가요. ';const go=mk('button','','➡ 마무리: 한글 보고 영어로 말하기');go.onclick=()=>{mode='recall';render()};msg.appendChild(go)}
+      else{msg.innerHTML+='<br>🏁 따라 말하기 끝! 마지막 단계로 넘어가요. ';const go=mk('button','','➡ ④ 영어로 말하기 (한글 보고 영어로)');go.onclick=()=>{mode='recall';render()};msg.appendChild(go)}
     }
     function miss(html){                                 // 못 넘음(소리가 안 들린 것도 침: 마이크가 나쁘면 영영 못 빠져나감)
       fails++;msg.innerHTML=html+' <small>· '+fails+'번째 시도</small>';
@@ -492,7 +492,7 @@ function renderRecall(p){
       if(nx)nx.classList.remove('lock');
       else{
         const t=tries.reduce((a,c)=>a+c,0),avg=Math.round(best.reduce((a,c)=>a+c,0)/best.length),k=skips(S);
-        const fin=mk('div','row col');fin.innerHTML='<p class="big">🎉 오늘 훈련 끝!</p><p>마무리 말하기: '+(k?(best.length-k)+'문장 통과 · '+k+'문장 넘어감':best.length+'문장 모두 통과')+' · 평균 최고점 '+avg+'점 · 총 '+t+'번 시도</p><p>수고했어요! 다음 지문이 열렸어요. 👏</p>';
+        const fin=mk('div','row col');fin.innerHTML='<p class="big">🎉 오늘 훈련 끝!</p><p>④ 영어로 말하기: '+(k?(best.length-k)+'문장 통과 · '+k+'문장 넘어감':best.length+'문장 모두 통과')+' · 평균 최고점 '+avg+'점 · 총 '+t+'번 시도</p><p>수고했어요! 다음 지문이 열렸어요. 👏</p>';
         const nb=mk('button','on','▶ 다음 지문으로');nb.onclick=goCurrent;fin.appendChild(nb);
         list.appendChild(fin);
       }
