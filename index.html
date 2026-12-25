@@ -557,14 +557,20 @@ function tabs(p){                                             // 단계 탭 잠�
     const row=mk('div','row'),b=mk('button','on','▶ 다음 단계: '+tabOf(nx).textContent);row.id='nextStage';b.onclick=()=>{mode=nx;render();scrollTo(0,0)};row.append(mk('span','','🎉 이 단계 끝!'),b);list.appendChild(row)}
 }
 // 4단계를 하루 2개씩(원장님 2026-12-23): 받아쓰기·마무리 말하기를 끝내면 물어보고, 원하면 2단계 더(하루 한 번만)
-function dayEnd(){const k='lt_day_'+me.name,t=new Date().toDateString(),more=localStorage.getItem(k)!==t;   // 오늘 이미 2단계 더 했으면 마무리 안내만
+function dayEnd(){const k='lt_day_'+whoKey(),t=new Date().toDateString(),more=localStorage.getItem(k)!==t;   // 오늘 이미 2단계 더 했으면 마무리 안내만
   const d=document.createElement('dialog');d.style.cssText='border:0;border-radius:14px;padding:24px;max-width:360px;text-align:center';
   d.innerHTML=more?'<p class="big">🎉 오늘의 학습이 완료되었습니다.</p><p>다음 단계를 한 번 더 학습할까요?</p>':'<p class="big">🎉 수고했어요!</p><p>오늘 학습은 여기서 마무리 하고<br>다음 시간에 이어서 해요.</p>';
   const end=()=>{d.close();d.remove()},bar=mk('div','');bar.style.cssText='display:flex;gap:8px;justify-content:center';
   if(more){const y=mk('button','on','네, 더 할게요'),n=mk('button','','아니요, 오늘은 끝');y.onclick=()=>{localStorage.setItem(k,t);end();goCurrent();scrollTo(0,0)};n.onclick=end;bar.append(y,n)}
   else{const b=mk('button','on','확인');b.onclick=end;bar.append(b)}
   d.appendChild(bar);document.body.appendChild(d);d.showModal()}
-const pendKey=()=>'lt_pend_'+me.name;
+// 이 컴에 두는 것(못 보낸 기록·오늘 더 했는지)은 학생 번호까지 붙여 보관: 이름이 같은 두 학생이 같은 컴을 써도 안 섞이게(2026-12-25). 번호는 로그인 표 안에 있음
+function whoKey(){let sub='';try{sub=JSON.parse(atob(me.token.split('.')[0].replace(/-/g,'+').replace(/_/g,'/'))).sub||''}catch(e){}return me.name+(sub?'_'+sub:'')}
+const pendKey=()=>'lt_pend_'+whoKey();
+// 예전 방식(이름만)으로 남아 있던 못 보낸 기록은 한 번만 새 자리로 옮김
+function movePend(){const old='lt_pend_'+me.name;if(old===pendKey())return;const o=JSON.parse(localStorage.getItem(old)||'{}'),n=JSON.parse(localStorage.getItem(pendKey())||'{}');
+  for(const k in o)if(!n[k]||(n[k].at||0)<(o[k].at||0))n[k]=o[k];
+  if(Object.keys(o).length)localStorage.setItem(pendKey(),JSON.stringify(n));localStorage.removeItem(old)}
 function st(p,m){const r=(REC[p.id]=REC[p.id]||{});return r[m]=r[m]||{done:0,tries:[],best:[]}}
 function save(p,m){                                           // 문장 하나 끝낼 때마다 그 지문 한 줄만 보냄
   if(!me)return;const r=REC[p.id]||(REC[p.id]={});r.mode=m;r.at=Math.max(Date.now(),(r.at||0)+1);r.n=p.sentences.length;r.title=p.title||'';   // n·title: 선생님 기록 화면용
@@ -654,7 +660,7 @@ function renderTest(from){
 async function start(){
   document.querySelectorAll('.bar select,.bar .tab').forEach(e=>e.disabled=false);
   who.textContent='👤 '+me.name+' ';const lo=mk('button','rp','로그아웃');lo.onclick=()=>logout();who.appendChild(lo);
-  list.innerHTML='';info.textContent='기록을 불러오는 중…';
+  list.innerHTML='';info.textContent='기록을 불러오는 중…';movePend();
   const ok=await sync();if(!me)return;
   // 마지막으로 한 지문·단계에서 이어서
   const last=Object.keys(REC).some(k=>k!=='_test');
