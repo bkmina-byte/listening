@@ -37,7 +37,7 @@ button.rp{font-size:13px;padding:4px 8px;color:#888;border-color:#ddd}
  <button class="tab" data-m="shadow">③ 따라 말하기</button>
  <button class="tab" data-m="recall">④ 영어로 말하기</button>
  <label><input type="checkbox" id="loop"> 🔁 반복</label>
- <button id="testBtn" onclick="if(me)renderTest()">🎯 레벨 테스트</button>
+ <button id="testBtn" onclick="if(me&&canTest())renderTest()" hidden>🎯 레벨 테스트</button>
  <span id="who" style="margin-left:auto;font-size:14px"></span>
 </div>
 <div id="info"></div><div id="list"></div><audio id="au"></audio>
@@ -536,7 +536,10 @@ let me=JSON.parse(sessionStorage.getItem('lt_me')||'null');   // 브라우저를
 let REC={};                                                   // 지문 id → {listen|dict|shadow|recall:{done,tries[],best[]}, vocab:{done}, mode, at}
 const who=document.getElementById('who');
 let synced=false;                                             // 기록을 받아온 뒤에만 지문을 잠금(서버가 안 되면 다 열어 둠)
-function picks(){                                             // 지문 목록에는 끝낸 지문(복습)과 지금 할 지문만. 지금 할 지문 번호를 돌려줌
+// 레벨 테스트는 한 번만(원장님 2026-12-25): 아직 안 봤거나, 선생님이 쏘이지 기록 화면에서 「다시 보게 하기」를 눌렀을 때(_test.retest)만
+const canTest=()=>synced&&(!REC._test||!!REC._test.retest);
+function picks(){
+  document.getElementById('testBtn').hidden=!canTest();                                             // 지문 목록에는 끝낸 지문(복습)과 지금 할 지문만. 지금 할 지문 번호를 돌려줌
   const c=synced?currentPassage(DATA.map(p=>p.id),REC):null;
   DATA.forEach((p,i)=>{const o=sel.options[i],f=finished(REC[p.id]);o.hidden=o.disabled=!!c&&p.id!==c&&!f;o.textContent=(f?'✓ ':p.id===c?'▶ ':'')+idKo(p.id)+(p.title?' · '+p.title:'')});
   return DATA.findIndex(p=>p.id===c);
@@ -652,8 +655,8 @@ async function start(){
   // 마지막으로 한 지문·단계에서 이어서
   const last=Object.keys(REC).some(k=>k!=='_test');
   const wantTest=/[?&]test\b/.test(location.search)&&!start.tested;start.tested=1;   // 쏘이지 「귀뚫나미 레벨테스트」 링크(…/listening/?test)는 바로 테스트로
-  if(typeof PLACEMENT!=='undefined'&&(wantTest||ok&&!REC._test&&!last))renderTest();   // 처음 온 학생은 레벨 테스트부터
-  else{goCurrent();const k=ok&&typeof PLACEMENT!=='undefined'?testMore(REC._test,PLACEMENT.length,2):-1;if(k>0)askMore(k)}
+  if(typeof PLACEMENT!=='undefined'&&ok&&(wantTest&&canTest()||!REC._test&&!last))renderTest();   // 처음 온 학생은 레벨 테스트부터
+  else{goCurrent();const k=ok&&typeof PLACEMENT!=='undefined'?testMore(REC._test,PLACEMENT.length,2):-1;if(k>0)askMore(k);else if(wantTest&&ok)info.textContent='🎯 레벨 테스트는 한 번만 볼 수 있어요. 다시 보고 싶으면 선생님께 말씀드려요. '+info.textContent}
   if(!ok)info.textContent='⚠ 기록 서버에 연결하지 못했어요. 학습은 계속할 수 있고, 기록은 이 컴에 두었다가 나중에 보내요. '+info.textContent;
 }
 
