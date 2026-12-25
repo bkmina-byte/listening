@@ -194,8 +194,8 @@ function testMore(t,n,max){const g=t&&t.got||[];let i=g.length-1;while(i>=0&&g[i
 // 받아쓰기 키워드 힌트: 그 문장에 든 핵심 단어, 모자라면 긴 단어로 채움(짧은 문장 2개, 10단어 이상 3개). 문장에 나온 순서대로
 function keywords(s,words){
   const t=norm(s),k=words.map(w=>w.w).filter(w=>norm(w).every(x=>t.includes(x))),need=t.length>=10?3:2;
-  const rest=[...new Set(t)].filter(x=>x.length>=4&&!k.some(y=>norm(y).includes(x))).sort((a,b)=>b.length-a.length);
-  while(k.length<need&&rest.length)k.push(rest.shift());
+  const rest=[...new Set(t)].filter(x=>!k.some(y=>norm(y).includes(x))).sort((a,b)=>b.length-a.length);
+  while(k.length<need&&rest.length&&(rest[0].length>=4||!k.length))k.push(rest.shift());   // 짧은 단어뿐이어도 하나는 보여줌
   return k.sort((a,b)=>t.indexOf(norm(a)[0])-t.indexOf(norm(b)[0]));
 }
 //LOGIC>
