@@ -203,7 +203,10 @@ function keywords(s,words){
 const au=document.getElementById('au'),list=document.getElementById('list'),sel=document.getElementById('sel');
 const info=document.getElementById('info'),loop=document.getElementById('loop');
 let mode='listen',curBtn=null,rec=null;
-DATA.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=p.id+(p.title?' · '+p.title:'');sel.appendChild(o)});
+// 화면에 보이는 이름(원장님 2026-12-25): M1→중1, M1-03→중1 3번 (쏘이지 기록 화면과 같게)
+const LV_KO={M1:'중1',M2:'중2',M3:'중3',H1:'고1',H2:'고2',H3:'고3',TF:'토플'};
+const lvKo=l=>LV_KO[l]||l,idKo=id=>{const [l,n]=id.split('-');return LV_KO[l]&&n?LV_KO[l]+' '+ +n+'번':lvKo(id)};
+DATA.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=idKo(p.id)+(p.title?' · '+p.title:'');sel.appendChild(o)});
 
 function clearPlay(){document.querySelectorAll('.on').forEach(b=>b.classList.remove('on'));document.querySelectorAll('.active').forEach(r=>r.classList.remove('active'));curBtn=null}
 function stopAudio(){afterEnd=null;au.pause();clearPlay()}
@@ -535,7 +538,7 @@ const who=document.getElementById('who');
 let synced=false;                                             // 기록을 받아온 뒤에만 지문을 잠금(서버가 안 되면 다 열어 둠)
 function picks(){                                             // 지문 목록에는 끝낸 지문(복습)과 지금 할 지문만. 지금 할 지문 번호를 돌려줌
   const c=synced?currentPassage(DATA.map(p=>p.id),REC):null;
-  DATA.forEach((p,i)=>{const o=sel.options[i],f=finished(REC[p.id]);o.hidden=o.disabled=!!c&&p.id!==c&&!f;o.textContent=(f?'✓ ':p.id===c?'▶ ':'')+p.id+(p.title?' · '+p.title:'')});
+  DATA.forEach((p,i)=>{const o=sel.options[i],f=finished(REC[p.id]);o.hidden=o.disabled=!!c&&p.id!==c&&!f;o.textContent=(f?'✓ ':p.id===c?'▶ ':'')+idKo(p.id)+(p.title?' · '+p.title:'')});
   return DATA.findIndex(p=>p.id===c);
 }
 function goCurrent(){sel.disabled=false;const c=picks();if(c>=0){sel.value=c;mode=currentStage(REC[DATA[c].id],DATA[c].sentences.length)}render()}
@@ -603,7 +606,7 @@ function showLogin(msg){
    다 맞히면 위 단계, 틀리면 아래 단계로 옮겨 가며 추천 시작 단계를 찾는다(testStep). 문항은 test/placement.js(make_placement.js). */
 /** H3까지 다 맞힌 학생에게 로그인할 때 그다음 단계 테스트를 권함(원장님 2026-12-24). 볼 때까지 로그인마다 뜸 */
 function askMore(k){
-  const d=document.createElement('dialog'),from=PLACEMENT[k-1].level,to=PLACEMENT[k].level==='TF'?'토플(TF)':PLACEMENT[k].level;d.style.cssText='border:0;border-radius:14px;padding:24px;max-width:380px;text-align:center';
+  const d=document.createElement('dialog'),from=lvKo(PLACEMENT[k-1].level),to=lvKo(PLACEMENT[k].level);d.style.cssText='border:0;border-radius:14px;padding:24px;max-width:380px;text-align:center';
   d.innerHTML='<p class="big">🏆 '+from+' 단계를 모두 맞혔어요!</p><p>더 어려운 <b>'+to+' 단계</b>가 새로 생겼어요.<br>레벨 테스트를 이어서 봐 주세요. ('+PLACEMENT[k].items.length+'문제)</p>';
   const end=()=>{d.close();d.remove()},bar=mk('div',''),y=mk('button','on','🎯 이어서 테스트 보기'),n=mk('button','','나중에');bar.style.cssText='display:flex;gap:8px;justify-content:center';
   y.onclick=()=>{end();renderTest(k)};n.onclick=end;bar.append(y,n);d.appendChild(bar);document.body.appendChild(d);d.showModal();
@@ -618,12 +621,12 @@ function renderTest(from){
     const level=L[k].level;
     const t=(REC._test={level,got:got.slice(),at:Date.now()});save({id:'_test',sentences:[],title:'레벨 테스트'},'test');
     const c=picks(),to=c>=0?DATA[c].id:level;
-    box.innerHTML='<p class="big">🎉 테스트 끝!</p><p>추천 시작 단계: <b class="big">'+level+'</b></p><p>'+L.map((x,i)=>got[i]==null?'':x.level+' '+got[i]+'/'+x.items.length).filter(Boolean).join(' · ')+'</p>';
-    const go=mk('button','on','▶ '+to+' 지문으로 시작하기');go.onclick=goCurrent;box.appendChild(go);
+    box.innerHTML='<p class="big">🎉 테스트 끝!</p><p>추천 시작 단계: <b class="big">'+lvKo(level)+'</b></p><p>'+L.map((x,i)=>got[i]==null?'':lvKo(x.level)+' '+x.items.length+'문제 중 '+got[i]).filter(Boolean).join(' · ')+'</p>';
+    const go=mk('button','on','▶ '+idKo(to)+' 지문으로 시작하기');go.onclick=goCurrent;box.appendChild(go);
   }
   function show(){
     const lvl=L[li],it=lvl.items[qi];n++;
-    box.innerHTML='';box.appendChild(mk('p','','문제 '+n+'  ·  단계 '+lvl.level));
+    box.innerHTML='';box.appendChild(mk('p','','문제 '+n+'  ·  '+lvKo(lvl.level)+' 단계'));
     const bar=mk('div','');bar.style.cssText='display:flex;gap:8px';
     [['▶ 듣기','normal'],['🐢 느리게','slow']].forEach(([l,k])=>{const b=mk('button','',l);b.onclick=()=>play(it.audio+'_'+k+'.mp3',b,null);bar.appendChild(b)});
     box.appendChild(bar);
