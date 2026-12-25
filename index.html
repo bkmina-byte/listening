@@ -391,11 +391,13 @@ function chunkScore(cs,cb){return Math.round(cb.reduce((a,x,k)=>a+x*norm(cs[k]).
 const skips=S=>Object.keys(S.skip||{}).length;
 function doneText(S,i){const sc=S.best[i]!=null?' ('+S.best[i]+'점)':'';return S.skip&&S.skip[i]?'➡ 넘어감'+sc:'🎉 통과'+sc}
 function skipBtn(fn){const b=mk('button','','➡ 넘어가기');b.onclick=()=>{b.disabled=true;stopAudio();stopRec();fn()};return b}
+const SKIP_MAX=2;   // 넘어가기는 지문의 단계마다 이 문장 수까지만(원장님 2026-12-25, 일부러 넘어가기 막기)
+const SKIP_FULL='<br>🌱 넘어가기는 이 단계에서 '+SKIP_MAX+'문장까지만 돼요. 이 문장은 통과할 때까지 해 봐요. 너무 안 되면 선생님께 말씀드려요.';
 const SKIP_MSG='<br>🌱 여러 번 열심히 했어요! 컴퓨터가 잘못 들었을 수도 있어요. 다시 해도 되고, 넘어가도 돼요.';
 const QUIET_MSG='<span class="bad">🎤 소리가 들리지 않았어요.</span> 마이크를 확인한 뒤 🎤 를 눌러 다시 시작해요.';   // 틀린 횟수로 안 셈(원장님 2026-12-25)
 function stopRec(){if(rec){try{rec.abort()}catch(e){}}}
 function renderShadow(p){
-  info.textContent='문장을 듣고 따라 말해 보세요. 대본은 '+SHADOW_REVEAL_AFTER+'번 틀리면 보여줘요. 틀리면 내가 한 말에서 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. '+PASS_SCORE+'점 이상이면 통과, 못 넘으면 문장을 다시 들려줘요. '+SKIP_AFTER+'번 틀리면 넘어갈 수 있어요. '+(p.chunks?'긴 문장은 / 에서 끊어 한 덩어리씩 말해요. ':'')+'(크롬/엣지, 마이크 허용 필요)';
+  info.textContent='문장을 듣고 따라 말해 보세요. 대본은 '+SHADOW_REVEAL_AFTER+'번 틀리면 보여줘요. 틀리면 내가 한 말에서 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. '+PASS_SCORE+'점 이상이면 통과, 못 넘으면 문장을 다시 들려줘요. '+SKIP_AFTER+'번 틀리면 넘어갈 수 있어요(이 단계에서 '+SKIP_MAX+'문장까지). '+(p.chunks?'긴 문장은 / 에서 끊어 한 덩어리씩 말해요. ':'')+'(크롬/엣지, 마이크 허용 필요)';
   const S=st(p,'shadow'),sum=mk('div','row'),best=p.sentences.map((_,i)=>i<S.done?(S.best[i]??null):null),rows=[];let passed=S.done;
   function upd(){const d=best.filter(x=>x!==null);sum.textContent='📊 통과 '+(passed-skips(S))+'/'+best.length+'문장'+(skips(S)?' · 넘어감 '+skips(S):'')+(d.length?' · 문장별 최고 점수 평균 '+Math.round(d.reduce((a,c)=>a+c,0)/d.length)+'점':'');}
   upd();list.appendChild(sum);
@@ -430,7 +432,8 @@ function renderShadow(p){
     function miss(html){                                 // 못 넘음(소리가 안 들린 것도 침: 마이크가 나쁘면 영영 못 빠져나감)
       fails++;msg.innerHTML=html+' <small>· '+fails+'번째 시도</small>';
       if(fails>=SHADOW_REVEAL_AFTER){t.textContent=cs[c];t.style.display=''}
-      if(fails>=SKIP_AFTER){msg.innerHTML+=SKIP_MSG+' ';msg.appendChild(skipBtn(()=>{
+      if(fails>=SKIP_AFTER&&!skipped.length&&skips(S)>=SKIP_MAX)msg.innerHTML+=SKIP_FULL;   // 이미 덩어리를 넘긴 문장은 끝까지 넘길 수 있음
+      else if(fails>=SKIP_AFTER){msg.innerHTML+=SKIP_MSG+' ';msg.appendChild(skipBtn(()=>{
         skipped.push(cs[c]);chunkDone(fails,'➡ 넘어감 ('+cb[c]+'점)');
       }))}
     }
@@ -466,7 +469,7 @@ function renderShadow(p){
 /* ---------- 마무리: 한글 보고 영어로 말하기 ---------- */
 function renderRecall(p){
   if(!(p.ko&&p.ko.length)){info.textContent='이 지문은 한글 뜻 데이터(extras.json의 ko)가 없어서 마무리 말하기를 할 수 없어요.';return}
-  info.textContent='한글 문장만 보고 영어로 말해 보세요. '+RECALL_PASS+'점 이상이면 통과! 틀리면 내가 한 말에서 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. 막히면 힌트가 나오고, '+SKIP_AFTER+'번 틀리면 넘어갈 수 있어요. '+(p.kchunks?'긴 문장은 ✂️ 옆의 한글만큼 한 덩어리씩 말해요. ':'')+'(🎤 를 누르고 말하기, 크롬/엣지)';
+  info.textContent='한글 문장만 보고 영어로 말해 보세요. '+RECALL_PASS+'점 이상이면 통과! 틀리면 내가 한 말에서 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. 막히면 힌트가 나오고, '+SKIP_AFTER+'번 틀리면 넘어갈 수 있어요(이 단계에서 '+SKIP_MAX+'문장까지). '+(p.kchunks?'긴 문장은 ✂️ 옆의 한글만큼 한 덩어리씩 말해요. ':'')+'(🎤 를 누르고 말하기, 크롬/엣지)';
   const S=st(p,'recall'),sum=mk('div','row'),rows=[],best=p.sentences.map((_,i)=>i<S.done?(S.best[i]??0):null),tries=p.sentences.map((_,i)=>i<S.done?(S.tries[i]||1):0);let passed=S.done;
   function upd(){sum.textContent='📊 통과 '+(passed-skips(S))+'/'+p.sentences.length+'문장'+(skips(S)?' · 넘어감 '+skips(S):'');}
   upd();list.appendChild(sum);
@@ -505,7 +508,8 @@ function renderRecall(p){
       if(fails>=RECALL_HINT_AFTER)extra.innerHTML='💡 힌트: <span class="hint">'+hintFor(cs[c],said,1)+'</span>';
       if(fails>=RECALL_LISTEN_AFTER&&!heardBtn){heardBtn=mk('button','','🔊 정답 듣기');heardBtn.onclick=()=>play(p.id+'/s'+String(i+1).padStart(2,'0')+(many?'_c'+(c+1):'_normal')+'.mp3',heardBtn,row);bar.appendChild(heardBtn)}
       if(fails>=RECALL_REVEAL_AFTER&&!showBtn){showBtn=mk('button','','👁 정답 보기');showBtn.onclick=()=>{extra.innerHTML='정답: <b>'+esc(cs[c])+'</b>'};bar.appendChild(showBtn)}
-      if(fails>=SKIP_AFTER){msg.innerHTML+=SKIP_MSG+' ';msg.appendChild(skipBtn(()=>{
+      if(fails>=SKIP_AFTER&&!skipped.length&&skips(S)>=SKIP_MAX)msg.innerHTML+=SKIP_FULL;   // 이미 덩어리를 넘긴 문장은 끝까지 넘길 수 있음
+      else if(fails>=SKIP_AFTER){msg.innerHTML+=SKIP_MSG+' ';msg.appendChild(skipBtn(()=>{
         skipped.push(cs[c]);chunkDone(fails,'➡ 넘어감 ('+cb[c]+'점)');
       }))}
     }
