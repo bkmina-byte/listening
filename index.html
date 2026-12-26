@@ -290,7 +290,7 @@ function renderVocab(p){
   const box=mk('div','row col');box.appendChild(mk('b','','📚 핵심 단어 공부 — 뜻을 떠올려 보고 확인해요. 몰라요를 누른 단어는 알 때까지 다시 나와요.'));
   const body=mk('div','');box.appendChild(body);list.appendChild(box);
   const V=st(p,'vocab');
-  let queue=V.done?[]:ws.map((_,i)=>i);const unknown=new Set(V.unknown||[]);
+  let queue=V.done?[]:(V.queue||ws.map((_,i)=>i)).filter(i=>ws[i]);const unknown=new Set(V.unknown||[]);
   function show(auto){
     body.innerHTML='';
     if(!queue.length){
@@ -305,8 +305,9 @@ function renderVocab(p){
     const rev=mk('button','','뜻 보기'),mean=mk('div','msg');mean.style.display='none';
     const yes=mk('button','','알아요 ✔'),no=mk('button','','몰라요 ✘');yes.style.display=no.style.display='none';
     rev.onclick=()=>{mean.textContent=w.ko;mean.style.display='';mean.classList.add('big');rev.style.display='none';yes.style.display=no.style.display=''};
-    yes.onclick=()=>{queue.shift();show(true)};
-    no.onclick=()=>{unknown.add(i);queue.push(queue.shift());show(true)};
+    const keep=()=>{if(!V.done&&queue.length){V.queue=queue.slice();V.unknown=[...unknown];save(p,'listen')}};
+    yes.onclick=()=>{queue.shift();keep();show(true)};
+    no.onclick=()=>{unknown.add(i);queue.push(queue.shift());keep();show(true)};
     const bar=mk('div','');bar.style.cssText='display:flex;gap:8px;margin-top:8px';bar.append(snd,rev,yes,no);
     body.append(bar,mean);
     if(auto)snd.click();
@@ -629,15 +630,19 @@ function renderTest(from){
   stopAudio();document.querySelectorAll('.tab').forEach(b=>b.classList.remove('sel'));document.querySelectorAll('.bar select,.bar .tab').forEach(e=>e.disabled=true);   // 테스트 중엔 지문·단계를 못 바꿈: 건너뛰고 푼 지문이 테스트 뒤 숨겨져 초기화처럼 보였음
   list.innerHTML='';info.textContent='🎯 귀 레벨 테스트 — 문장을 듣고 알맞은 해석을 골라요. 맞히면 더 어려운 문장, 틀리면 더 쉬운 문장이 나와요. 한 번만 고를 수 있으니 잘 듣고 고르세요! (느리게 듣기·다시 듣기는 얼마든지 돼요)';
   const L=PLACEMENT,got=L.map((_,i)=>from?(REC._test.got[i]??null):null);let li=from||Math.min(testStart(me&&me.grade),L.length-1),qi=0,right=0,n=0;
+  // shortcut: 풀던 테스트는 이 컴(localStorage)에만 둠 → 다른 컴에서는 처음부터. 컴을 자주 바꾸면 서버 저장으로
+  const tk='lt_test_'+whoKey(),sv=JSON.parse(localStorage.getItem(tk)||'null');
+  if(sv&&sv.from===(from||0)&&L[sv.li]&&L[sv.li].items[sv.qi]){sv.got.forEach((g,i)=>got[i]=g);li=sv.li;qi=sv.qi;right=sv.right;n=sv.n;if(n)info.textContent='▶ 지난번에 이어서 '+(n+1)+'번 문제부터 풀어요. '+info.textContent}
   const box=mk('div','row col');list.appendChild(box);
   function finish(k){
-    const level=L[k].level;
+    const level=L[k].level;localStorage.removeItem(tk);
     const t=(REC._test={level,got:got.slice(),at:Date.now()});save({id:'_test',sentences:[],title:'레벨 테스트'},'test');
     const c=picks(),to=c>=0?DATA[c].id:level;
     box.innerHTML='<p class="big">🎉 테스트 끝!</p><p>추천 시작 단계: <b class="big">'+lvKo(level)+'</b></p><p>'+L.map((x,i)=>got[i]==null?'':lvKo(x.level)+' '+x.items.length+'문제 중 '+got[i]).filter(Boolean).join(' · ')+'</p>';
     const go=mk('button','on','▶ '+idKo(to)+' 지문으로 시작하기');go.onclick=goCurrent;box.appendChild(go);
   }
   function show(){
+    localStorage.setItem(tk,JSON.stringify({from:from||0,got,li,qi,right,n}));
     const lvl=L[li],it=lvl.items[qi];n++;
     box.innerHTML='';box.appendChild(mk('p','','문제 '+n+'  ·  '+lvKo(lvl.level)+' 단계'));
     const bar=mk('div','');bar.style.cssText='display:flex;gap:8px';
