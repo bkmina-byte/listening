@@ -322,7 +322,7 @@ function renderDict(p){
   p.sentences.forEach((s,i)=>{
     const row=mk('div','row'+(i>S.done?' lock':''));row.dataset.i=i;row.appendChild(mk('span','n',i+1));playBtns(row,p,i);
     const inp=mk('input','in');inp.type='text';inp.autocomplete='off';inp.autocapitalize='none';inp.spellcheck=false;inp.placeholder='여기에 입력';
-    const ok=mk('button','','확인'),msg=mk('div','msg');let tries=0;
+    const ok=mk('button','','확인'),msg=mk('div','msg');let tries=0,last='';
     // 고유명사(문장 중간 대문자 단어, 이어진 건 한 덩어리) 철자 미리 보여주기 — 원장님 지시
     const names=[...new Set((s.split(/\s+/).slice(1).join(' ').match(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*/g)||[]))]
       .filter(w=>!/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December)$/.test(w));  // 요일·달은 제외(원장님 지시)
@@ -356,7 +356,8 @@ function renderDict(p){
         inp.focus();if(m)inp.setSelectionRange(m.index,m.index+m[0].length);   // 틀린 단어를 골라 둬서 바로 덮어쓰게
         return;
       }
-      tries++;
+      if(typed===last){if(!msg.querySelector('.same'))msg.insertAdjacentHTML('beforeend','<div class="same bad">✏️ 답을 고친 다음에 확인을 눌러요. 같은 답은 다시 세지 않아요.</div>');return}
+      last=typed;tries++;
       let h='<span class="bad">✘ 아직 달라요. 문장을 한 번 더 들려줄게요. ('+tries+'번째 시도)</span>';
       if(sc.fix.length)h+='<br>👂 이 단어는 소리는 맞았어요(철자만 고치기): '+fixHtml;
       if(tries>=KEYWORD_AFTER)h+='<br>🔑 키워드: <b class="hint">'+keywords(s,p.words||[]).map(esc).join(', ')+'</b>';
@@ -369,7 +370,7 @@ function renderDict(p){
       replayOnce(p.id+'/s'+String(i+1).padStart(2,'0')+'_normal.mp3');
       inp.focus();const L=inp.value.length;inp.setSelectionRange(L,L);   // 입력한 글자를 그대로 두고 이어서 타이핑
     }
-    ok.onclick=check;inp.onkeydown=e=>{if(e.key==='Enter')check()};
+    ok.onclick=check;inp.onkeydown=e=>{if(e.key==='Enter'&&!e.repeat)check()};
     if(i<S.done){row.classList.add('done');inp.value=s;inp.disabled=ok.disabled=true;msg.innerHTML=(S.skip&&S.skip[i]?'➡ 넘어감 · 정답: ':'<span class="ok">✔ 정답!</span> ')+esc(s)}
     row.append(inp,ok,rp,msg);list.appendChild(row);rows.push({row,inp});
   });
