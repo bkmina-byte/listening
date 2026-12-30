@@ -105,7 +105,8 @@ function align(a,b){ // a=정답 토큰, b=학생 토큰 → 정답 토큰별 �
 function speechScore(target,said){
   const a=norm(target,true),b=norm(said,true);
   if(!b.length)return {score:0,flags:a.map(()=>false),tokens:a};
-  const r=align(a,b);
+  const hk=w=>(HOMO.find(g=>g.includes(w))||[w])[0];   // 소리가 같은 단어(their/there)는 인식기가 어느 철자로 적든 맞음
+  const r=align(a.map(hk),b.map(hk));
   return {score:Math.round(100*r.match/Math.max(a.length,b.length)),flags:r.flags,tokens:a};
 }
 function hintFor(target,typed,n){
@@ -398,6 +399,22 @@ const SKIP_MAX=2;   // 넘어가기는 지문의 단계마다 이 문장 수까�
 const SKIP_FULL='<br>🌱 넘어가기는 이 단계에서 '+SKIP_MAX+'문장까지만 돼요. 이 문장은 통과할 때까지 해 봐요. 너무 안 되면 선생님께 말씀드려요.';
 const SKIP_MSG='<br>🌱 여러 번 열심히 했어요! 컴퓨터가 잘못 들었을 수도 있어요. 다시 해도 되고, 넘어가도 돼요.';
 const QUIET_MSG='<span class="bad">🎤 소리가 들리지 않았어요.</span> 마이크를 확인한 뒤 🎤 를 눌러 다시 시작해요.';   // 틀린 횟수로 안 셈(원장님 2026-12-25)
+/** 말이 잠깐 멈춰도 문장 끝까지 듣고 채점: 2초 조용하거나, 다 맞게 말했거나, 20초가 지나면 judge(들은 말 후보들) */
+const KEEP=!/Android/i.test(navigator.userAgent);   // shortcut: 안드로이드 크롬은 이어 듣기에서 같은 말이 겹쳐 나와 예전처럼 첫 멈춤에서 끊음, 크롬이 고치면 빼기
+function hearAll(rec,target,judge){
+  rec.continuous=rec.interimResults=KEEP;let t,cap,fin=null,fired=false;
+  const stop=()=>{fired=true;clearTimeout(t);clearTimeout(cap)};
+  rec.onresult=e=>{
+    const alts=[0,1,2].map(k=>[...e.results].map(r=>(r[k]||r[0]).transcript).join(' '));
+    if(!KEEP)return judge(alts);
+    if(fired)return;clearTimeout(t);
+    fin=()=>{if(fired)return;stop();try{rec.stop()}catch(_){}judge(alts)};
+    if(alts.some(a=>speechScore(target,a).score===100))fin();else t=setTimeout(fin,2000);
+  };
+  cap=setTimeout(()=>{if(fin)fin()},20000);
+  rec.addEventListener('error',e=>{if(e.error==='aborted')stop()});   // 넘어가기·다시 시작으로 끊긴 건 채점 안 함
+  rec.addEventListener('end',()=>{if(fin)fin()});
+}
 function stopRec(){if(rec){try{rec.abort()}catch(e){}}}
 function renderShadow(p){
   info.textContent='문장을 듣고 따라 말해 보세요. 대본은 '+SHADOW_REVEAL_AFTER+'번 틀리면 보여줘요. 틀리면 내가 한 말에서 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. '+PASS_SCORE+'점 이상이면 통과, 못 넘으면 문장을 다시 들려줘요. '+SKIP_AFTER+'번 틀리면 넘어갈 수 있어요(이 단계에서 '+SKIP_MAX+'문장까지). '+(p.chunks?'긴 문장은 / 에서 끊어 한 덩어리씩 말해요. ':'')+'(크롬/엣지, 마이크 허용 필요)';
@@ -442,12 +459,12 @@ function renderShadow(p){
     }
     function listen(){
       if(!SR){alert('이 브라우저는 음성 인식을 지원하지 않아요. 크롬(Chrome) 또는 엣지(Edge)를 사용하세요.');return}
-      stopRec();rec=new SR();rec.lang='en-US';rec.interimResults=false;rec.continuous=false;rec.maxAlternatives=3;
+      stopRec();rec=new SR();rec.lang='en-US';rec.maxAlternatives=3;
       mic.classList.add('rec');mic.textContent='🎤 듣는 중… 말해 보세요!';
       let got=false;
-      rec.onresult=e=>{
+      hearAll(rec,cs[c],alts=>{
         got=true;let bst=null,said='';
-        for(const a of e.results[0]){const r=speechScore(cs[c],a.transcript);if(!bst||r.score>bst.score){bst=r;said=a.transcript}}
+        for(const a of alts){const r=speechScore(cs[c],a);if(!bst||r.score>bst.score){bst=r;said=a}}
         cb[c]=Math.max(cb[c],bst.score);if(!many)best[i]=cb[c];
         if(bst.score>=pass){
           const words=bst.tokens.map((w,k)=>'<span class="'+(bst.flags[k]?'w-ok':'w-bad')+'">'+w+'</span>').join(' ');
@@ -456,7 +473,7 @@ function renderShadow(p){
           upd();miss('<span class="score bad">'+bst.score+'점</span> (통과 '+pass+'점) '+cheer(cs[c],said,bst.score)+'<br>🎧 AI가 들은 말: '+(said?colorTyped(cs[c],said,true):'(인식 안 됨)'));
           if(fails<SKIP_AFTER)setTimeout(()=>say(fails>=3,listen),900);   // 문장을 다시 들려주고 이어서 마이크 켬. 넘어가기가 나온 뒤엔 저절로 반복하지 않음
         }
-      };
+      });
       rec.onerror=e=>{got=true;if(e.error==='no-speech')return (msg.innerHTML=QUIET_MSG);if(e.error==='aborted')return;msg.innerHTML='<span class="bad">🎤 마이크 오류예요.</span> '+(e.error==='not-allowed'?'마이크 권한을 허용한 뒤':'선생님께 말씀드려 마이크와 인터넷을 확인한 뒤')+' 다시 시작해요. <small>('+esc(e.error)+')</small>'};
       rec.onend=()=>{mic.classList.remove('rec');mic.textContent='🎤 바로 말하기';if(!got)(msg.innerHTML=QUIET_MSG)};
       rec.start();
@@ -518,16 +535,16 @@ function renderRecall(p){
     }
     mic.onclick=()=>{
       if(!SR){alert('이 브라우저는 음성 인식을 지원하지 않아요. 크롬(Chrome) 또는 엣지(Edge)를 사용하세요.');return}
-      stopAudio();stopRec();rec=new SR();rec.lang='en-US';rec.interimResults=false;rec.continuous=false;rec.maxAlternatives=3;
+      stopAudio();stopRec();rec=new SR();rec.lang='en-US';rec.maxAlternatives=3;
       mic.classList.add('rec');mic.textContent='🎤 듣는 중… 말해 보세요!';let got=false;
-      rec.onresult=e=>{
+      hearAll(rec,cs[c],alts=>{
         got=true;let bst=null,said='';
-        for(const a of e.results[0]){const r=speechScore(cs[c],a.transcript);if(!bst||r.score>bst.score){bst=r;said=a.transcript}}
+        for(const a of alts){const r=speechScore(cs[c],a);if(!bst||r.score>bst.score){bst=r;said=a}}
         cb[c]=Math.max(cb[c],bst.score);if(!many)best[i]=cb[c];
         if(bst.score>=RECALL_PASS){
           chunkDone(fails+1,'<span class="score">'+bst.score+'점</span> 🎉 통과!'+(fails?' <small>('+(fails+1)+'번째에 성공)</small>':' 한 번에 성공!'));
         }else miss('<span class="score bad">'+bst.score+'점</span> (통과 '+RECALL_PASS+'점) '+cheer(cs[c],said,bst.score)+'<br>🎧 AI가 들은 말: '+(said?colorTyped(cs[c],said,true):'(인식 안 됨)'),said);
-      };
+      });
       rec.onerror=e=>{got=true;if(e.error==='no-speech')return (msg.innerHTML=QUIET_MSG);if(e.error==='aborted')return;msg.innerHTML='<span class="bad">🎤 마이크 오류예요.</span> '+(e.error==='not-allowed'?'마이크 권한을 허용한 뒤':'선생님께 말씀드려 마이크와 인터넷을 확인한 뒤')+' 다시 시작해요. <small>('+esc(e.error)+')</small>'};
       rec.onend=()=>{mic.classList.remove('rec');mic.textContent='🎤 영어로 말하기';if(!got)(msg.innerHTML=QUIET_MSG)};
       rec.start();
