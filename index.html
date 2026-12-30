@@ -4,7 +4,7 @@
 body{font-family:'Malgun Gothic',sans-serif;max-width:780px;margin:0 auto;padding:16px;background:#f6f7fb;color:#222}
 h1{font-size:20px;margin:4px 0 12px}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff;padding:10px 12px;border-radius:10px;position:sticky;top:0;z-index:5;box-shadow:0 1px 4px #0002}
-select,button,input[type=text]{font-size:16px;padding:8px 12px;border-radius:8px;border:1px solid #bbb;background:#fff}
+select,button,input[type=text],textarea{font-size:16px;padding:8px 12px;border-radius:8px;border:1px solid #bbb;background:#fff}
 button{cursor:pointer} button.on,button.tab.sel{background:#3b6fd4;color:#fff;border-color:#3b6fd4}
 button.rec{background:#d43b3b;color:#fff;border-color:#d43b3b}
 label{font-size:15px}
@@ -15,6 +15,7 @@ label{font-size:15px}
 .t{flex:1 1 100%;font-size:18px;line-height:1.5;order:5}
 .t.hide{filter:blur(7px);user-select:none}
 .in{flex:1 1 220px}
+textarea.in{flex:1 1 100%;font:inherit;font-size:18px;line-height:1.5;resize:vertical;box-sizing:border-box}
 .msg{flex:1 1 100%;order:6;font-size:15px;line-height:1.6}
 .hint{font-family:Consolas,monospace;font-size:18px;letter-spacing:1px;color:#b35a00}
 .ok{color:#1a8f3c;font-weight:bold}.bad{color:#d43b3b;font-weight:bold}.x{text-decoration:underline wavy}
@@ -321,7 +322,7 @@ function renderDict(p){
   const rows=[],S=st(p,'dict');
   p.sentences.forEach((s,i)=>{
     const row=mk('div','row'+(i>S.done?' lock':''));row.dataset.i=i;row.appendChild(mk('span','n',i+1));playBtns(row,p,i);
-    const inp=mk('input','in');inp.type='text';inp.autocomplete='off';inp.autocapitalize='none';inp.spellcheck=false;inp.placeholder='여기에 입력';
+    const inp=mk('textarea','in');inp.rows=3;inp.autocomplete='off';inp.autocapitalize='none';inp.spellcheck=false;inp.placeholder='여기에 입력';
     const ok=mk('button','','확인'),msg=mk('div','msg');let tries=0,last='';
     // 고유명사(문장 중간 대문자 단어, 이어진 건 한 덩어리) 철자 미리 보여주기 — 원장님 지시
     const names=[...new Set((s.split(/\s+/).slice(1).join(' ').match(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*/g)||[]))]
@@ -370,7 +371,7 @@ function renderDict(p){
       replayOnce(p.id+'/s'+String(i+1).padStart(2,'0')+'_normal.mp3');
       inp.focus();const L=inp.value.length;inp.setSelectionRange(L,L);   // 입력한 글자를 그대로 두고 이어서 타이핑
     }
-    ok.onclick=check;inp.onkeydown=e=>{if(e.key==='Enter'&&!e.repeat)check()};
+    ok.onclick=check;inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(!e.repeat)check()}};   // 여러 줄 칸이라 엔터가 줄바꿈이 되지 않게
     if(i<S.done){row.classList.add('done');inp.value=s;inp.disabled=ok.disabled=true;msg.innerHTML=(S.skip&&S.skip[i]?'➡ 넘어감 · 정답: ':'<span class="ok">✔ 정답!</span> ')+esc(s)}
     row.append(inp,ok,rp,msg);list.appendChild(row);rows.push({row,inp});
   });
