@@ -52,7 +52,7 @@ const REVEAL_AFTER = 10;  // 받아쓰기: 이 횟수부터 '정답 보기' 버�
 const PASS_SCORE = 80;    // 섀도잉: 이 점수 이상이면 통과
 const CHUNK_PASS = 75;    // 섀도잉: 끊어 말하기 덩어리 통과 점수(4단어 중 1단어 틀려도 통과)
 const SHADOW_REVEAL_AFTER = 3; // 섀도잉: 이 횟수 이상 못 하면 대본을 저절로 보여줌 (끄려면 999)
-const SKIP_AFTER = 5;     // 섀도잉·마무리: 이 횟수 이상 못 하면 '넘어가기' 버튼(원장님 2026-12-24, 27번 틀려 운 학생). 넘어간 문장은 쏘이지 기록에 표시
+const SKIP_AFTER = 5;     // 섀도잉·마무리: 이 횟수 이상 못 하면 듣고 따라 말하기 DRILL번 뒤 넘어감(원장님 2026-12-24, 27번 틀려 운 학생). 넘어간 문장은 쏘이지 기록에 표시
 const RECALL_PASS = 70;          // 마무리(한글→영어 말하기): 통과 점수
 const RECALL_HINT_AFTER = 3;     // 이 횟수 이상 틀리면 첫 글자 힌트
 const RECALL_LISTEN_AFTER = 3;   // 이 횟수 이상 틀리면 '정답 듣기' 버튼
@@ -394,10 +394,22 @@ function chunkScore(cs,cb){return Math.round(cb.reduce((a,x,k)=>a+x*norm(cs[k]).
 /** 넘어간 문장 기록: {문장 순서: 문장} — 쏘이지 기록 화면에서 선생님이 봄 */
 const skips=S=>Object.keys(S.skip||{}).length;
 function doneText(S,i){const sc=S.best[i]!=null?' ('+S.best[i]+'점)':'';return S.skip&&S.skip[i]?'➡ 넘어감'+sc:'🎉 통과'+sc}
-function skipBtn(fn){const b=mk('button','','➡ 넘어가기');b.onclick=()=>{b.disabled=true;stopAudio();stopRec();fn()};return b}
-const SKIP_MAX=2;   // 넘어가기는 지문의 단계마다 이 문장 수까지만(원장님 2026-12-25, 일부러 넘어가기 막기)
-const SKIP_FULL='<br>🌱 넘어가기는 이 단계에서 '+SKIP_MAX+'문장까지만 돼요. 이 문장은 통과할 때까지 해 봐요. 너무 안 되면 선생님께 말씀드려요.';
-const SKIP_MSG='<br>🌱 여러 번 열심히 했어요! 컴퓨터가 잘못 들었을 수도 있어요. 다시 해도 되고, 넘어가도 돼요.';
+const DRILL=3;   // SKIP_AFTER번 못 넘으면 듣고 따라 말하기를 이 횟수 한 뒤 넘어감(원장님 2026-12-31, 넘어가기 버튼·단계별 2문장 제한을 대신함)
+/** 못 넘은 문장: 듣고 따라 말하기 DRILL번(점수는 안 보고, 소리가 들려야 셈) 뒤 done(). 그동안 btns는 잠금 */
+function drill(msg,btns,target,playIt,done){
+  let n=0;const b=mk('button','on','');btns.forEach(x=>x.disabled=true);
+  msg.innerHTML+='<br>🌱 여러 번 열심히 했어요! 이제 정답을 <b>듣고 따라 말하기 '+DRILL+'번</b>만 하면 넘어가요.<br>정답: <b>'+esc(target)+'</b><br>';msg.appendChild(b);
+  const show=()=>{b.disabled=false;b.classList.remove('rec');b.textContent='🔊 듣고 따라 말하기 ('+n+'/'+DRILL+')'};
+  const end=()=>{b.disabled=true;btns.forEach(x=>x.disabled=false);done()};
+  const go=()=>{b.disabled=true;playIt(()=>{
+    if(!SR)return end();
+    stopRec();rec=new SR();rec.lang='en-US';b.classList.add('rec');b.textContent='🎤 듣는 중… 따라 말해 보세요! ('+n+'/'+DRILL+')';let got=false;
+    hearAll(rec,target,()=>{got=true;n++;show();if(n>=DRILL)return end();b.disabled=true;setTimeout(go,700)});
+    rec.onend=()=>{if(!got){show();b.textContent='🎤 소리가 안 들렸어요. 눌러서 다시 ('+n+'/'+DRILL+')'}};   // 조용하면 횟수로 안 셈
+    rec.start();
+  })};
+  b.onclick=go;show();go();
+}
 const QUIET_MSG='<span class="bad">🎤 소리가 들리지 않았어요.</span> 마이크를 확인한 뒤 🎤 를 눌러 다시 시작해요.';   // 틀린 횟수로 안 셈(원장님 2026-12-25)
 /** 말이 잠깐 멈춰도 문장 끝까지 듣고 채점: 2초 조용하거나, 다 맞게 말했거나, 20초가 지나면 judge(들은 말 후보들) */
 const KEEP=!/Android/i.test(navigator.userAgent);   // shortcut: 안드로이드 크롬은 이어 듣기에서 같은 말이 겹쳐 나와 예전처럼 첫 멈춤에서 끊음, 크롬이 고치면 빼기
@@ -417,7 +429,7 @@ function hearAll(rec,target,judge){
 }
 function stopRec(){if(rec){try{rec.abort()}catch(e){}}}
 function renderShadow(p){
-  info.textContent='문장을 듣고 따라 말해 보세요. 대본은 '+SHADOW_REVEAL_AFTER+'번 틀리면 보여줘요. 틀리면 내가 한 말에서 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. '+PASS_SCORE+'점 이상이면 통과, 못 넘으면 문장을 다시 들려줘요. '+SKIP_AFTER+'번 틀리면 넘어갈 수 있어요(이 단계에서 '+SKIP_MAX+'문장까지). '+(p.chunks?'긴 문장은 / 에서 끊어 한 덩어리씩 말해요. ':'')+'(크롬/엣지, 마이크 허용 필요)';
+  info.textContent='문장을 듣고 따라 말해 보세요. 대본은 '+SHADOW_REVEAL_AFTER+'번 틀리면 보여줘요. 틀리면 내가 한 말에서 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. '+PASS_SCORE+'점 이상이면 통과, 못 넘으면 문장을 다시 들려줘요. '+SKIP_AFTER+'번 틀리면 정답을 듣고 따라 말하기 '+DRILL+'번을 한 뒤 넘어가요. '+(p.chunks?'긴 문장은 / 에서 끊어 한 덩어리씩 말해요. ':'')+'(크롬/엣지, 마이크 허용 필요)';
   const S=st(p,'shadow'),sum=mk('div','row'),best=p.sentences.map((_,i)=>i<S.done?(S.best[i]??null):null),rows=[];let passed=S.done;
   function upd(){const d=best.filter(x=>x!==null);sum.textContent='📊 통과 '+(passed-skips(S))+'/'+best.length+'문장'+(skips(S)?' · 넘어감 '+skips(S):'')+(d.length?' · 문장별 최고 점수 평균 '+Math.round(d.reduce((a,c)=>a+c,0)/d.length)+'점':'');}
   upd();list.appendChild(sum);
@@ -452,10 +464,7 @@ function renderShadow(p){
     function miss(html){                                 // 못 넘음(소리가 안 들린 것도 침: 마이크가 나쁘면 영영 못 빠져나감)
       fails++;msg.innerHTML=html+' <small>· '+fails+'번째 시도</small>';
       if(fails>=SHADOW_REVEAL_AFTER){t.textContent=cs[c];t.style.display=''}
-      if(fails>=SKIP_AFTER&&!skipped.length&&skips(S)>=SKIP_MAX)msg.innerHTML+=SKIP_FULL;   // 이미 덩어리를 넘긴 문장은 끝까지 넘길 수 있음
-      else if(fails>=SKIP_AFTER){msg.innerHTML+=SKIP_MSG+' ';msg.appendChild(skipBtn(()=>{
-        skipped.push(cs[c]);chunkDone(fails,'➡ 넘어감 ('+cb[c]+'점)');
-      }))}
+      if(fails>=SKIP_AFTER)drill(msg,[b1,b2,mic],cs[c],fn=>say(false,fn),()=>{skipped.push(cs[c]);chunkDone(fails,'➡ 넘어감 ('+cb[c]+'점)')});
     }
     function listen(){
       if(!SR){alert('이 브라우저는 음성 인식을 지원하지 않아요. 크롬(Chrome) 또는 엣지(Edge)를 사용하세요.');return}
@@ -489,7 +498,7 @@ function renderShadow(p){
 /* ---------- 마무리: 한글 보고 영어로 말하기 ---------- */
 function renderRecall(p){
   if(!(p.ko&&p.ko.length)){info.textContent='이 지문은 한글 뜻 데이터(extras.json의 ko)가 없어서 마무리 말하기를 할 수 없어요.';return}
-  info.textContent='한글 문장만 보고 영어로 말해 보세요. '+RECALL_PASS+'점 이상이면 통과! 틀리면 내가 한 말에서 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. 막히면 힌트가 나오고, '+SKIP_AFTER+'번 틀리면 넘어갈 수 있어요(이 단계에서 '+SKIP_MAX+'문장까지). '+(p.kchunks?'긴 문장은 ✂️ 옆의 한글만큼 한 덩어리씩 말해요. ':'')+'(🎤 를 누르고 말하기, 크롬/엣지)';
+  info.textContent='한글 문장만 보고 영어로 말해 보세요. '+RECALL_PASS+'점 이상이면 통과! 틀리면 내가 한 말에서 맞은 단어는 초록, 틀린 단어는 빨강으로 보여줘요. 막히면 힌트가 나오고, '+SKIP_AFTER+'번 틀리면 정답을 듣고 따라 말하기 '+DRILL+'번을 한 뒤 넘어가요. '+(p.kchunks?'긴 문장은 ✂️ 옆의 한글만큼 한 덩어리씩 말해요. ':'')+'(🎤 를 누르고 말하기, 크롬/엣지)';
   const S=st(p,'recall'),sum=mk('div','row'),rows=[],best=p.sentences.map((_,i)=>i<S.done?(S.best[i]??0):null),tries=p.sentences.map((_,i)=>i<S.done?(S.tries[i]||1):0);let passed=S.done;
   function upd(){sum.textContent='📊 통과 '+(passed-skips(S))+'/'+p.sentences.length+'문장'+(skips(S)?' · 넘어감 '+skips(S):'');}
   upd();list.appendChild(sum);
@@ -528,10 +537,7 @@ function renderRecall(p){
       if(fails>=RECALL_HINT_AFTER)extra.innerHTML='💡 힌트: <span class="hint">'+hintFor(cs[c],said,1)+'</span>';
       if(fails>=RECALL_LISTEN_AFTER&&!heardBtn){heardBtn=mk('button','','🔊 정답 듣기');heardBtn.onclick=()=>play(p.id+'/s'+String(i+1).padStart(2,'0')+(many?'_c'+(c+1):'_normal')+'.mp3',heardBtn,row);bar.appendChild(heardBtn)}
       if(fails>=RECALL_REVEAL_AFTER&&!showBtn){showBtn=mk('button','','👁 정답 보기');showBtn.onclick=()=>{extra.innerHTML='정답: <b>'+esc(cs[c])+'</b>'};bar.appendChild(showBtn)}
-      if(fails>=SKIP_AFTER&&!skipped.length&&skips(S)>=SKIP_MAX)msg.innerHTML+=SKIP_FULL;   // 이미 덩어리를 넘긴 문장은 끝까지 넘길 수 있음
-      else if(fails>=SKIP_AFTER){msg.innerHTML+=SKIP_MSG+' ';msg.appendChild(skipBtn(()=>{
-        skipped.push(cs[c]);chunkDone(fails,'➡ 넘어감 ('+cb[c]+'점)');
-      }))}
+      if(fails>=SKIP_AFTER)drill(msg,[mic,heardBtn,showBtn].filter(Boolean),cs[c],fn=>replayOnce(p.id+'/s'+String(i+1).padStart(2,'0')+(many?'_c'+(c+1):'_normal')+'.mp3',fn),()=>{skipped.push(cs[c]);chunkDone(fails,'➡ 넘어감 ('+cb[c]+'점)')});
     }
     mic.onclick=()=>{
       if(!SR){alert('이 브라우저는 음성 인식을 지원하지 않아요. 크롬(Chrome) 또는 엣지(Edge)를 사용하세요.');return}
